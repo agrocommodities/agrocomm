@@ -101,7 +101,8 @@ Key variables needed for development (see `.env`):
 ## Deployment
 
 Production runs on Rocky Linux 9 VPS via:
-- `scripts/deploy.sh` — SSH deploy script
+- `.github/workflows/deploy.yml` + `scripts/deploy-ci.sh` — main deploy path. `next build` runs on the GitHub runner (the 1.7GB VPS gets OOM-killed); requires the `BUILD_ENV` secret with the `NEXT_PUBLIC_*` and `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` lines of the production `.env` (the server aborts if they differ). The server script **moves** (never copies) `drizzle/` and `public/images/{posts,classifieds,avatars}` into the new release, so no production writes are lost; it rolls back on failure. Never let deploy steps copy the production DB or uploads.
+- `scripts/deploy.sh` — legacy manual deploy (copies the DB and builds on the server — avoid)
 - `ansible/playbook.yml` — full server provisioning
 - systemd service `agrocomm.service` + scraper timer `agrocomm-scraper.timer` (2x/day)
 - Nginx reverse proxy with SSL

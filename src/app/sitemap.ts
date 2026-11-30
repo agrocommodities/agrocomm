@@ -15,6 +15,9 @@ function safeDate(value: unknown): Date {
   return new Date();
 }
 
+// Gerado a cada requisição: o build roda no CI sem acesso ao banco de produção.
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://agrocomm.com.br";
 

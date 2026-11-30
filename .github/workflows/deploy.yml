@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Nunca cancelar um deploy em andamento: o script no servidor move o banco e
+  # os uploads entre diretórios e não pode ser interrompido no meio.
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -15,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
         with:
           version: 12
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -29,9 +31,49 @@ jobs:
     name: deploy
     needs: check
     runs-on: ubuntu-latest
+    env:
+      # Banco vazio só para o build (nenhuma rota é pré-renderizada com dados)
+      DB_FILE_NAME: file:/tmp/build.db
     steps:
       - uses: actions/checkout@v6
-      - name: Copy site via SSH with Password
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          # Mesma versão do Node da VPS, que executa o build
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # O build é feito aqui porque a VPS (1,7 GB de RAM) é morta por OOM.
+      # BUILD_ENV contém as linhas NEXT_PUBLIC_* e NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+      # do .env da produção (são embutidas no build e precisam ser idênticas).
+      - name: Gerar .env.production para o build
+        env:
+          BUILD_ENV: ${{ secrets.BUILD_ENV }}
+        run: |
+          if ! grep -q '^NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=' <<<"$BUILD_ENV"; then
+            echo "::error::Secret BUILD_ENV ausente ou sem NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"
+            exit 1
+          fi
+          printf '%s\n' "$BUILD_ENV" > .env.production
+
+      - run: pnpm push
+      - run: pnpm build
+
+      # Assinatura (hash + nomes, sem valores) para o servidor confirmar que o
+      # build usou as mesmas variáveis do .env da produção.
+      - name: Assinar ambiente do build
+        run: |
+          pattern='^(NEXT_PUBLIC_[A-Z0-9_]+|NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)='
+          grep -E "$pattern" .env.production | tr -d '\r' | sort | sha256sum | cut -d' ' -f1 > .next/build-env.sha256
+          grep -oE "$pattern" .env.production | tr -d '=' | sort > .next/build-env.names
+
+      - name: Remover o que não vai para o servidor
+        run: rm -rf node_modules .next/cache .env.production
+
+      - name: Enviar código e build
         uses: appleboy/scp-action@master
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -42,16 +84,13 @@ jobs:
           target: /tmp/agrocomm-ci
           rm: true
 
-  build:
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install and build Next.js
+      - name: Instalar e trocar a release
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           password: ${{ secrets.SSH_PASS }}
           port: ${{ secrets.SSH_PORT }}
+          command_timeout: 30m
           script: |
             bash /tmp/agrocomm-ci/scripts/deploy-ci.sh
