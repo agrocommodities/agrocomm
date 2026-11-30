@@ -1,4 +1,4 @@
-FROM rockylinux/rockylinux:9.7
+FROM docker.io/rockylinux/rockylinux:9.7
 
 RUN dnf install -y --allowerasing curl git && dnf clean all
 

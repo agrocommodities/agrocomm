@@ -32,7 +32,7 @@ bash "$TEMP_DIR/scripts/prepare-legacy-database.sh"
 if pnpm run push; then
   #pnpm tsx scripts/fix-city-slugs.ts
   pnpm run seed
-  pnpm run scrape
+  pnpm run scrape || echo "AVISO: scrape terminou com falhas (ver log acima); seguindo com o deploy."
   pnpm run build || exit 1
   sudo /usr/bin/systemctl stop "$SERVICE"
   rm -rf "$PROJECT_DIR"

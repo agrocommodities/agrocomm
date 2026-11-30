@@ -1,7 +1,7 @@
-# Makefile — comandos de conveniência para o ambiente Docker
+# Makefile — comandos de conveniência para o ambiente Podman
 # Uso: make <target>   (execute na raiz do repositório)
 
-COMPOSE = docker compose -f docker/docker-compose.yml --env-file docker/.env
+COMPOSE = podman compose -f docker/docker-compose.yml --env-file docker/.env
 
 .PHONY: help up down build build-app restart logs \
         ssl setup \

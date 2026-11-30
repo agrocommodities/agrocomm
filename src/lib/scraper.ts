@@ -58,8 +58,44 @@ async function fetchHtml(url: string): Promise<string> {
     },
     signal: AbortSignal.timeout(30_000),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} ao buscar ${url}`);
+  if (!res.ok) {
+    const blocked =
+      res.headers.get("cf-mitigated") === "challenge" ||
+      (res.status === 403 && res.headers.get("server") === "cloudflare");
+    throw new Error(
+      blocked
+        ? `HTTP ${res.status} (bloqueado pelo Cloudflare) ao buscar ${url}`
+        : `HTTP ${res.status} ao buscar ${url}`,
+    );
+  }
   return res.text();
+}
+
+/**
+ * Registra falha de fetch de uma página. Falhas isoladas são toleradas
+ * (página pode não existir), mas se *todas* falharem a fonte é considerada
+ * fora do ar/bloqueada e lançamos erro para não mascarar o problema.
+ */
+function recordFetchFailure(
+  label: string,
+  failures: string[],
+  err: unknown,
+): void {
+  const message = err instanceof Error ? err.message : String(err);
+  failures.push(message);
+  console.warn(`[${label}] Falha ao buscar página: ${message}`);
+}
+
+function assertNotAllFailed(
+  label: string,
+  failures: string[],
+  attempted: number,
+): void {
+  if (attempted > 0 && failures.length === attempted) {
+    throw new Error(
+      `${label}: todas as ${attempted} páginas falharam. Primeiro erro: ${failures[0]}`,
+    );
+  }
 }
 
 /** Remove acentos e normaliza para minúsculas — torna mapeamentos robustos */
@@ -273,17 +309,20 @@ const SCOT_REGION_MAP: Record<string, { city: string; state: string }> = {
   roraima: { city: "Boa Vista", state: "RR" },
 };
 
+const SCOT_PRODUCTS = ["boi-gordo", "vaca-gorda"];
+
 async function scrapeScotConsultoria(): Promise<RawQuote[]> {
   const results: RawQuote[] = [];
+  const failures: string[] = [];
 
-  for (const productSlug of ["boi-gordo", "vaca-gorda"]) {
+  for (const productSlug of SCOT_PRODUCTS) {
     let html: string;
     try {
       html = await fetchHtml(
         `https://www.scotconsultoria.com.br/cotacoes/${productSlug}/`,
       );
-    } catch {
-      // Site pode estar bloqueando ou indisponível — tenta o próximo produto
+    } catch (err) {
+      recordFetchFailure("scotconsultoria", failures, err);
       continue;
     }
     const $ = cheerio.load(html);
@@ -337,6 +376,7 @@ async function scrapeScotConsultoria(): Promise<RawQuote[]> {
     });
   }
 
+  assertNotAllFailed("scotconsultoria", failures, SCOT_PRODUCTS.length);
   return results;
 }
 
@@ -451,6 +491,7 @@ const NA_PAGES: NAPage[] = [
 
 async function scrapeNoticiasAgricolas(): Promise<RawQuote[]> {
   const results: RawQuote[] = [];
+  const failures: string[] = [];
 
   for (const page of NA_PAGES) {
     const url = page.urlPath
@@ -460,8 +501,8 @@ async function scrapeNoticiasAgricolas(): Promise<RawQuote[]> {
     let html: string;
     try {
       html = await fetchHtml(url);
-    } catch {
-      // página pode não existir para este estado/produto — pula silenciosamente
+    } catch (err) {
+      recordFetchFailure("noticiasagricolas", failures, err);
       continue;
     }
 
@@ -535,14 +576,189 @@ async function scrapeNoticiasAgricolas(): Promise<RawQuote[]> {
     });
   }
 
+  assertNotAllFailed("noticiasagricolas", failures, NA_PAGES.length);
   return results;
 }
 
 // ── Persistência com dedup (produto + região + data) ─────────────────────────
 
+// ── Agrolink (grãos — cobertura nacional) ────────────────────────────────────
+//
+// Usa apenas as páginas /cotacoes/<produto>/<uf> (permitidas pelo robots.txt;
+// a API /api/ e URLs com query são proibidas). Os estados disponíveis de cada
+// produto vêm do sitemap oficial de cotações. Cada página traz ~30 linhas
+// (praças mais recentes do estado); estados com muitas praças vêm truncados.
+
+const AGROLINK_BASE = "https://www.agrolink.com.br";
+const AGROLINK_SITEMAP = `${AGROLINK_BASE}/sitemap/cotacoes-0.xml`;
+const ALL_UFS = [
+  "ac",
+  "al",
+  "ap",
+  "am",
+  "ba",
+  "ce",
+  "df",
+  "es",
+  "go",
+  "ma",
+  "mt",
+  "ms",
+  "mg",
+  "pa",
+  "pb",
+  "pr",
+  "pe",
+  "pi",
+  "rj",
+  "rn",
+  "rs",
+  "ro",
+  "rr",
+  "sc",
+  "sp",
+  "se",
+  "to",
+];
+/** Ignora praças cuja última atualização seja mais antiga que isso */
+const AGROLINK_MAX_AGE_DAYS = 10;
+
+/** Ordem importa: para o mesmo produto/cidade/data, a primeira entrada vence */
+const AGROLINK_PRODUCTS: { slug: string; productSlug: string }[] = [
+  { slug: "soja-em-grao-sc-60kg", productSlug: "soja" },
+  { slug: "milho-seco-sc-60kg", productSlug: "milho" },
+  { slug: "feijao-carioca-sc-60kg", productSlug: "feijao" },
+  { slug: "feijao-preto-sc-60kg", productSlug: "feijao" },
+];
+
+/** Estados por produto a partir do sitemap; null se o sitemap falhar */
+async function agrolinkStatesFromSitemap(): Promise<Map<
+  string,
+  string[]
+> | null> {
+  let xml: string;
+  try {
+    xml = await fetchHtml(AGROLINK_SITEMAP);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[agrolink] Sitemap indisponível (${message}); usando todas as UFs.`,
+    );
+    return null;
+  }
+  const map = new Map<string, string[]>();
+  const re = /\/cotacoes\/([a-z0-9-]+)\/([a-z]{2})<\/loc>/g;
+  for (const m of xml.matchAll(re)) {
+    const list = map.get(m[1]) ?? [];
+    list.push(m[2]);
+    map.set(m[1], list);
+  }
+  return map;
+}
+
+/** "30/11/26" ou "30/11/2026" → "2026-11-30" */
+function parseAgrolinkDate(text: string): string | undefined {
+  const m = text.trim().match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/);
+  if (!m) return undefined;
+  const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+  if (!isValidDayMonth(m[1], m[2])) return undefined;
+  return `${year}-${m[2]}-${m[1]}`;
+}
+
+/** "1.234,56" → 1234.56 */
+function parseBrNumber(text: string): number {
+  return parseFloat(
+    text
+      .replace(/\./g, "")
+      .replace(",", ".")
+      .replace(/[^\d.-]/g, ""),
+  );
+}
+
+async function scrapeAgrolink(): Promise<RawQuote[]> {
+  const results: RawQuote[] = [];
+  const failures: string[] = [];
+  const seen = new Set<string>();
+  let attempted = 0;
+
+  const minDate = new Date(Date.now() - AGROLINK_MAX_AGE_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const statesByProduct = await agrolinkStatesFromSitemap();
+
+  for (const product of AGROLINK_PRODUCTS) {
+    const ufs = statesByProduct
+      ? (statesByProduct.get(product.slug) ?? [])
+      : ALL_UFS;
+
+    for (const uf of ufs) {
+      attempted++;
+      let html: string;
+      try {
+        html = await fetchHtml(
+          `${AGROLINK_BASE}/cotacoes/${product.slug}/${uf}`,
+        );
+      } catch (err) {
+        recordFetchFailure("agrolink", failures, err);
+        continue;
+      }
+      // Pausa curta entre requisições para não sobrecarregar o site
+      await new Promise((r) => setTimeout(r, 300));
+
+      const $ = cheerio.load(html);
+      $("table")
+        .first()
+        .find("tbody tr")
+        .each((_, tr) => {
+          const cells = $(tr).find("td");
+          // Linhas de cabeçalho de data têm uma única célula (colspan)
+          if (cells.length < 5) return;
+
+          const place = cells.eq(1).text().trim();
+          const placeMatch = place.match(/^(.+?)\s*\(([A-Z]{2})\)$/);
+          if (!placeMatch) return;
+          const city = placeMatch[1].trim();
+          const state = placeMatch[2];
+          // UF sem o produto cai na listagem nacional — mantém só a UF pedida
+          if (state.toLowerCase() !== uf) return;
+
+          const price = parseBrNumber(cells.eq(2).text());
+          if (Number.isNaN(price) || price <= 0) return;
+
+          const varText = cells.eq(3).text();
+          let variation: number | undefined;
+          const varAbs = parseBrNumber(varText);
+          if (!Number.isNaN(varAbs)) {
+            variation = varText.includes("▼") ? -Math.abs(varAbs) : varAbs;
+          }
+
+          const date = parseAgrolinkDate(cells.eq(4).text());
+          if (!date || date < minDate) return;
+
+          const key = `${product.productSlug}|${state}|${norm(city)}|${date}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+
+          results.push({
+            productSlug: product.productSlug,
+            city,
+            state,
+            price,
+            variation,
+            date,
+          });
+        });
+    }
+  }
+
+  assertNotAllFailed("agrolink", failures, attempted);
+  return results;
+}
+
 const SCRAPERS: Record<string, () => Promise<RawQuote[]>> = {
   scotconsultoria: scrapeScotConsultoria,
   noticiasagricolas: scrapeNoticiasAgricolas,
+  agrolink: scrapeAgrolink,
 };
 
 // Fontes como Scot Consultoria não expõem variação na página — calcula
@@ -627,7 +843,7 @@ async function persistQuotes(
         .select({ id: cities.id, name: cities.name, stateCode: states.code })
         .from(cities)
         .innerJoin(states, eq(cities.stateId, states.id))
-        .where(eq(cities.slug, slug))
+        .where(and(eq(cities.stateId, stateRow.id), eq(cities.slug, slug)))
         .limit(1);
       if (!created) continue;
       cityRow = created;
@@ -1132,13 +1348,15 @@ async function scrapeNewsNoticiasAgricolas(
   activeSources: { url: string; category: string }[],
 ): Promise<RawNews[]> {
   const results: RawNews[] = [];
+  const failures: string[] = [];
   const seenUrls = new Set<string>();
 
   for (const src of activeSources) {
     let html: string;
     try {
       html = await fetchHtml(src.url);
-    } catch {
+    } catch (err) {
+      recordFetchFailure("news", failures, err);
       continue;
     }
 
@@ -1183,6 +1401,7 @@ async function scrapeNewsNoticiasAgricolas(
     });
   }
 
+  assertNotAllFailed("news", failures, activeSources.length);
   return results;
 }
 

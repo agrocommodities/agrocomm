@@ -40,7 +40,7 @@ services:
       - agrocomm
 
   nginx:
-    image: nginx:1.26-alpine
+    image: docker.io/library/nginx:1.26-alpine
     container_name: agrocomm-nginx
     restart: unless-stopped
     ports:

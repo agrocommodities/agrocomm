@@ -104,14 +104,14 @@ const SOURCES = [
     name: "Notícias Agrícolas",
     url: "https://www.noticiasagricolas.com.br/cotacoes/",
     priority: 2,
-    active: 1,
+    active: 0, // bloqueia o IP do servidor via Cloudflare (403 "Just a moment...")
   },
   {
     slug: "agrolink",
     name: "Agrolink",
     url: "https://www.agrolink.com.br/cotacoes/",
     priority: 3,
-    active: 0, // exibe preços via sprites CSS — não é scrapeable com HTML parser
+    active: 1, // grãos (soja, milho, feijão) — páginas /cotacoes/<produto>/<uf>
   },
 ];
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera certificados para uso local com Docker.
+# Gera certificados para uso local com Podman.
 # Usa mkcert (recomendado — confiável no browser) ou openssl como fallback.
 set -e
 
