@@ -8,6 +8,8 @@ import {
 import { getSession } from "@/lib/auth";
 import CommoditiesTableClient from "@/components/CommoditiesTableClient";
 import Breadcrumb from "@/components/Breadcrumb";
+import { ArrowRight } from "lucide-react";
+import { getQuoteProductsByCategory } from "@/lib/quote-products";
 
 export const revalidate = 300;
 export const metadata: Metadata = {
@@ -24,11 +26,7 @@ export const metadata: Metadata = {
   },
 };
 
-const PRODUCTS = [
-  { slug: "soja", label: "Soja", emoji: "🟡" },
-  { slug: "milho", label: "Milho", emoji: "🌽" },
-  { slug: "feijao", label: "Feijão", emoji: "🫘" },
-];
+const PRODUCTS = getQuoteProductsByCategory("graos");
 
 export default async function GraosPage() {
   const [quotes, session] = await Promise.all([
@@ -74,6 +72,39 @@ export default async function GraosPage() {
         </div>
       </div>
 
+      {/* Product shortcuts */}
+      <nav
+        aria-label="Produtos"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
+      >
+        {PRODUCTS.map((p) => {
+          const rows = quotes.filter((q) => q.productSlug === p.slug);
+          const avg = rows.length
+            ? rows.reduce((sum, r) => sum + r.price, 0) / rows.length
+            : null;
+          const states = new Set(rows.map((r) => r.state)).size;
+          return (
+            <Link
+              key={p.slug}
+              href={`/cotacoes/${p.slug}`}
+              className="group flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 transition-colors hover:border-green-500/30 hover:bg-white/10"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {p.emoji} {p.label}
+                </p>
+                <p className="text-xs text-white/40 mt-0.5">
+                  {avg !== null
+                    ? `Média R$ ${avg.toFixed(2)} · ${rows.length} praças em ${states} ${states === 1 ? "estado" : "estados"}`
+                    : "Ver cotações por estado e cidade"}
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 shrink-0 text-white/30 transition-transform group-hover:translate-x-0.5 group-hover:text-green-400" />
+            </Link>
+          );
+        })}
+      </nav>
+
       <CommoditiesTableClient
         quotes={quotes}
         title="Cotações de Hoje — Grãos"
@@ -84,7 +115,8 @@ export default async function GraosPage() {
 
       <p className="text-center text-xs text-white/25">
         Clique em qualquer linha para ver o gráfico de evolução dos últimos 30
-        dias.
+        dias, ou abra a página do produto para filtrar por estado e compartilhar
+        o link.
       </p>
     </div>
   );

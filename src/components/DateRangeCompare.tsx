@@ -10,12 +10,15 @@ interface Props {
   productSlug: string;
   hasActivePlan: boolean;
   historyDays: number;
+  /** When set, only rows from this state code are compared */
+  stateFilter?: string;
 }
 
 export default function DateRangeCompare({
   productSlug,
   hasActivePlan,
   historyDays,
+  stateFilter,
 }: Props) {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -67,21 +70,23 @@ export default function DateRangeCompare({
 
   // Build comparison data: match by cityId
   const comparisonRows = compared
-    ? endQuotes.map((endRow) => {
-        const startRow = startQuotes.find((s) => s.cityId === endRow.cityId);
-        const startPrice = startRow?.price ?? null;
-        const diff = startPrice !== null ? endRow.price - startPrice : null;
-        const diffPercent =
-          startPrice !== null && startPrice !== 0
-            ? ((endRow.price - startPrice) / startPrice) * 100
-            : null;
-        return {
-          ...endRow,
-          startPrice,
-          diff,
-          diffPercent,
-        };
-      })
+    ? endQuotes
+        .filter((row) => !stateFilter || row.state === stateFilter)
+        .map((endRow) => {
+          const startRow = startQuotes.find((s) => s.cityId === endRow.cityId);
+          const startPrice = startRow?.price ?? null;
+          const diff = startPrice !== null ? endRow.price - startPrice : null;
+          const diffPercent =
+            startPrice !== null && startPrice !== 0
+              ? ((endRow.price - startPrice) / startPrice) * 100
+              : null;
+          return {
+            ...endRow,
+            startPrice,
+            diff,
+            diffPercent,
+          };
+        })
     : [];
 
   return (
@@ -94,6 +99,7 @@ export default function DateRangeCompare({
           </p>
           <p className="text-xs text-white/30">
             Selecione duas datas para comparar (últimos {historyDays} dias)
+            {stateFilter ? ` — praças de ${stateFilter}` : ""}
           </p>
         </div>
       </div>

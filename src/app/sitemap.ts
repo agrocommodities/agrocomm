@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { db } from "@/db";
 import { newsArticles, classifieds } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { getProductStatePairs } from "@/actions/quotes";
+import { QUOTE_PRODUCTS, quotePath } from "@/lib/quote-products";
 
 function safeDate(value: unknown): Date {
   if (value) {
@@ -118,5 +120,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.5,
   }));
 
-  return [...staticPages, ...newsPages, ...classifiedPages];
+  const productPages: MetadataRoute.Sitemap = QUOTE_PRODUCTS.map((p) => ({
+    url: `${baseUrl}${quotePath(p.slug)}`,
+    lastModified: new Date(),
+    changeFrequency: "daily" as const,
+    priority: 0.8,
+  }));
+
+  const pairs = await getProductStatePairs();
+  const productStatePages: MetadataRoute.Sitemap = pairs.map((pair) => ({
+    url: `${baseUrl}${quotePath(pair.productSlug, pair.stateCode)}`,
+    lastModified: new Date(),
+    changeFrequency: "daily" as const,
+    priority: 0.7,
+  }));
+
+  return [
+    ...staticPages,
+    ...productPages,
+    ...productStatePages,
+    ...newsPages,
+    ...classifiedPages,
+  ];
 }

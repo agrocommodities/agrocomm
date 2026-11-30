@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   getProductQuotes,
   getStatesForProduct,
@@ -10,83 +10,27 @@ import {
   getUserSubscription,
 } from "@/actions/subscriptions";
 import { getSession } from "@/lib/auth";
-import LocationPriceSelector from "@/components/LocationPriceSelector";
-import ShareSidebar from "@/components/ShareSidebar";
-import ProductQuotesTable from "@/components/ProductQuotesTable";
-import HistoryQuotesClient from "@/components/HistoryQuotesClient";
-import DateRangeCompare from "@/components/DateRangeCompare";
-import Breadcrumb from "@/components/Breadcrumb";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import { getQuoteProduct, quotePath, SITE_URL } from "@/lib/quote-products";
+import ProductQuotesView from "@/components/ProductQuotesView";
 
 export const revalidate = 300;
 
-function formatQuoteDate(dateStr: string): string {
-  return new Date(`${dateStr}T12:00:00`).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-const PRODUCT_META: Record<
-  string,
-  {
-    label: string;
-    emoji: string;
-    category: string;
-    categoryLabel: string;
-    categorySlug: string;
-  }
-> = {
-  "boi-gordo": {
-    label: "Boi Gordo",
-    emoji: "🐂",
-    category: "pecuaria",
-    categoryLabel: "Pecuária",
-    categorySlug: "pecuaria",
-  },
-  "vaca-gorda": {
-    label: "Vaca Gorda",
-    emoji: "🐄",
-    category: "pecuaria",
-    categoryLabel: "Pecuária",
-    categorySlug: "pecuaria",
-  },
-  soja: {
-    label: "Soja",
-    emoji: "🟡",
-    category: "graos",
-    categoryLabel: "Grãos",
-    categorySlug: "graos",
-  },
-  milho: {
-    label: "Milho",
-    emoji: "🌽",
-    category: "graos",
-    categoryLabel: "Grãos",
-    categorySlug: "graos",
-  },
-  feijao: {
-    label: "Feijão",
-    emoji: "🫘",
-    category: "graos",
-    categoryLabel: "Grãos",
-    categorySlug: "graos",
-  },
-};
-
-/** Parse [...slug] into { produto, estado?, cidade? } */
+/**
+ * Parse [...slug] into { produto, estado?, cidade? }
+ *   /cotacoes/soja              → produto
+ *   /cotacoes/ms/soja           → estado + produto
+ *   /cotacoes/ms/dourados/soja  → estado + cidade + produto
+ */
 function parseSlug(slug: string[]): {
   produto: string;
   estado?: string;
   cidade?: string;
 } | null {
-  if (slug.length === 1) {
-    // /cotacoes/soja
-    return { produto: slug[0] };
+  if (slug.length === 1) return { produto: slug[0] };
+  if (slug.length === 2) {
+    return { estado: slug[0].toUpperCase(), produto: slug[1] };
   }
   if (slug.length === 3) {
-    // /cotacoes/df/brasilia/soja
     return {
       estado: slug[0].toUpperCase(),
       cidade: slug[1],
@@ -104,9 +48,42 @@ export async function generateMetadata({
   const { slug } = await params;
   const parsed = parseSlug(slug);
   if (!parsed) return {};
-  const meta = PRODUCT_META[parsed.produto];
+  const meta = getQuoteProduct(parsed.produto);
   if (!meta) return {};
-  return { title: `${meta.label} — AgroComm` };
+
+  const { estado, cidade, produto } = parsed;
+  let place = "";
+  if (estado) {
+    const states = await getStatesForProduct(produto);
+    const state = states.find((s) => s.code === estado);
+    if (state) {
+      place = state.name;
+      if (cidade) {
+        const cities = await getCitiesForProduct(produto, estado);
+        const city = cities.find((c) => c.slug === cidade);
+        if (city) place = `${city.name}/${estado}`;
+      }
+    }
+  }
+
+  const title = place
+    ? `Cotação ${meta.label} em ${place}`
+    : `Cotação ${meta.label} hoje`;
+  const description = place
+    ? `Preço do ${meta.label.toLowerCase()} hoje em ${place}: cotação atualizada, variação diária e histórico de preços.`
+    : `Preço do ${meta.label.toLowerCase()} hoje por estado e cidade: cotações atualizadas, variação diária e histórico de preços.`;
+  const canonical = `${SITE_URL}${quotePath(
+    produto,
+    place ? estado : undefined,
+    place && cidade ? cidade : undefined,
+  )}`;
+
+  return {
+    title,
+    description,
+    openGraph: { title, description, url: canonical },
+    alternates: { canonical },
+  };
 }
 
 export default async function ProdutoPage({
@@ -119,7 +96,7 @@ export default async function ProdutoPage({
   if (!parsed) notFound();
 
   const { produto, estado, cidade } = parsed;
-  const meta = PRODUCT_META[produto];
+  const meta = getQuoteProduct(produto);
   if (!meta) notFound();
 
   const [{ today }, allStates, session] = await Promise.all([
@@ -127,6 +104,11 @@ export default async function ProdutoPage({
     getStatesForProduct(produto),
     getSession(),
   ]);
+
+  // Unknown state for this product → fall back to the national view
+  if (estado && !allStates.some((s) => s.code === estado)) {
+    redirect(quotePath(produto));
+  }
 
   let hasActivePlan = false;
   let hasEmailBulletinsPlan = false;
@@ -162,117 +144,29 @@ export default async function ProdutoPage({
     }),
   );
 
-  const unit = today[0]?.unit ?? "";
-  const quoteDate = today[0]?.quoteDate ?? "";
-  const formattedQuoteDate = quoteDate ? formatQuoteDate(quoteDate) : null;
-
-  const avgPrice = today.length
-    ? today.reduce((s, r) => s + r.price, 0) / today.length
-    : null;
-
-  const quotesWithVariation = today.filter((r) => r.variation !== null);
-  const avgVariation = quotesWithVariation.length
-    ? quotesWithVariation.reduce((s, r) => s + (r.variation ?? 0), 0) /
-      quotesWithVariation.length
-    : null;
-
-  const shareUrl =
-    estado && cidade
-      ? `https://agrocomm.com.br/cotacoes/${estado.toLowerCase()}/${cidade}/${produto}`
-      : `https://agrocomm.com.br/cotacoes/${produto}`;
-  const shareTitle = `${meta.label} — Cotações AgroComm`;
+  // Unknown city in a valid state → fall back to the state view
+  if (
+    estado &&
+    cidade &&
+    !(citiesByState[estado] ?? []).some((c) => c.slug === cidade)
+  ) {
+    redirect(quotePath(produto, estado));
+  }
 
   return (
-    <main className="max-w-7xl mx-auto flex flex-col gap-6">
-      {/* Breadcrumb + header */}
-      <div>
-        <Breadcrumb
-          items={[
-            {
-              label: meta.categoryLabel,
-              href: `/cotacoes/${meta.categorySlug}`,
-            },
-            { label: meta.label },
-          ]}
-        />
-        <h1 className="text-3xl font-bold mt-1">
-          {meta.emoji} {meta.label}
-        </h1>
-        {unit && <p className="text-white/50 text-sm mt-0.5">{unit}</p>}
-        {formattedQuoteDate && (
-          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1.5 text-sm text-amber-100">
-            <span className="font-medium">Data da cotação:</span>
-            <span>{formattedQuoteDate}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Location + price selector + chart */}
-      <LocationPriceSelector
-        key={`${estado ?? ""}-${cidade ?? ""}`}
-        todayQuotes={today}
-        allStates={allStates}
-        citiesByState={citiesByState}
-        unit={unit}
-        productSlug={produto}
-        initialState={estado}
-        initialCitySlug={cidade}
-        subscribedQuotes={subscribedQuotes}
-        hasSession={!!session}
-        hasActivePlan={hasEmailBulletinsPlan}
-      />
-
-      {/* Summary cards */}
-      {avgPrice !== null && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-4">
-            <p className="text-xs text-white/40 mb-1">Média da cotação</p>
-            <p className="text-2xl font-bold">R$ {avgPrice.toFixed(2)}</p>
-          </div>
-          {avgVariation !== null && (
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-4">
-              <p className="text-xs text-white/40 mb-1">Variação média</p>
-              <p
-                className={`text-2xl font-bold flex items-center gap-1 ${
-                  avgVariation >= 0 ? "text-green-400" : "text-red-400"
-                }`}
-              >
-                {avgVariation >= 0 ? (
-                  <TrendingUp className="w-5 h-5" />
-                ) : (
-                  <TrendingDown className="w-5 h-5" />
-                )}
-                {avgVariation >= 0 ? "+" : ""}
-                {avgVariation.toFixed(2)}%
-              </p>
-            </div>
-          )}
-          <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-4">
-            <p className="text-xs text-white/40 mb-1">Praças na cotação</p>
-            <p className="text-2xl font-bold">{today.length}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Today's table */}
-      <ProductQuotesTable rows={today} productSlug={produto} />
-
-      {/* Historical query */}
-      <HistoryQuotesClient
-        productSlug={produto}
-        hasActivePlan={hasActivePlan}
-        historyDays={historyDays}
-      />
-
-      {/* Date range comparison */}
-      <DateRangeCompare
-        productSlug={produto}
-        hasActivePlan={hasActivePlan}
-        historyDays={historyDays}
-      />
-
-      {/* Share sidebar */}
-      <ShareSidebar url={shareUrl} title={shareTitle} />
-    </main>
+    <ProductQuotesView
+      key={`${estado ?? ""}-${cidade ?? ""}`}
+      product={meta}
+      todayQuotes={today}
+      allStates={allStates}
+      citiesByState={citiesByState}
+      initialState={estado}
+      initialCitySlug={cidade}
+      subscribedQuotes={subscribedQuotes}
+      hasSession={!!session}
+      hasEmailBulletinsPlan={hasEmailBulletinsPlan}
+      hasHistoryPlan={hasActivePlan}
+      historyDays={historyDays}
+    />
   );
 }

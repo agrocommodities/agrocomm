@@ -391,3 +391,16 @@ export async function getChicagoHistoryByRange(
 ): Promise<HistoryPoint[]> {
   return getChicagoHistory(key, days);
 }
+
+/** Returns every (product, state) pair that has quotes — used for the sitemap */
+export async function getProductStatePairs(): Promise<
+  { productSlug: string; stateCode: string }[]
+> {
+  return db
+    .selectDistinct({ productSlug: products.slug, stateCode: states.code })
+    .from(quotes)
+    .innerJoin(products, eq(quotes.productId, products.id))
+    .innerJoin(cities, eq(quotes.cityId, cities.id))
+    .innerJoin(states, eq(cities.stateId, states.id))
+    .orderBy(products.slug, states.code);
+}

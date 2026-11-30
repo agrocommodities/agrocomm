@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import type { Cheerio, CheerioAPI } from "cheerio";
 import type { Element as DomElement } from "domhandler";
-import { eq, and, lt, desc } from "drizzle-orm";
+import { eq, and, lt, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quotes,
@@ -1405,9 +1405,47 @@ async function scrapeNewsNoticiasAgricolas(
   return results;
 }
 
+/** Verifica se "YYYY-MM-DD" é uma data de calendário real (rejeita "2026-28-27", "2026-02-31"). */
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Corrige notícias gravadas com published_at inválido (ex.: "2026-28-27", gerado
+ * pelo parser antigo a partir de "safra 27/28"). Usa a data de criação do registro.
+ */
+async function repairInvalidNewsDates(): Promise<number> {
+  const invalid = await db
+    .select({
+      id: newsArticles.id,
+      publishedAt: newsArticles.publishedAt,
+      createdAt: newsArticles.createdAt,
+    })
+    .from(newsArticles)
+    .where(
+      sql`date(${newsArticles.publishedAt}) IS NOT ${newsArticles.publishedAt}`,
+    );
+
+  let fixed = 0;
+  for (const row of invalid) {
+    if (isValidIsoDate(row.publishedAt)) continue;
+    const fromCreated = row.createdAt.slice(0, 10);
+    const publishedAt = isValidIsoDate(fromCreated) ? fromCreated : today();
+    await db
+      .update(newsArticles)
+      .set({ publishedAt })
+      .where(eq(newsArticles.id, row.id));
+    fixed++;
+  }
+  return fixed;
+}
+
 async function persistNews(items: RawNews[]): Promise<number> {
   let inserted = 0;
   for (const item of items) {
+    if (!isValidIsoDate(item.publishedAt)) item.publishedAt = today();
     const existing = await db
       .select({ id: newsArticles.id })
       .from(newsArticles)
@@ -1512,6 +1550,7 @@ export async function runNewsScrape(): Promise<NewsScrapeResult> {
     }
 
     const items = await scrapeNewsNoticiasAgricolas(activeNewsSources);
+    await repairInvalidNewsDates();
     const inserted = await persistNews(items);
     return { status: "success", inserted };
   } catch (err) {

@@ -10,16 +10,22 @@ interface Props {
   productSlug: string;
   hasActivePlan: boolean;
   historyDays: number;
+  /** When set, only rows from this state code are shown */
+  stateFilter?: string;
 }
 
 export default function HistoryQuotesClient({
   productSlug,
   hasActivePlan,
   historyDays,
+  stateFilter,
 }: Props) {
   const [historicalQuotes, setHistoricalQuotes] = useState<QuoteRow[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const visibleQuotes = stateFilter
+    ? historicalQuotes.filter((q) => q.state === stateFilter)
+    : historicalQuotes;
 
   function handleDateSelect(date: string) {
     setSelectedDate(date);
@@ -40,22 +46,24 @@ export default function HistoryQuotesClient({
 
       {selectedDate && hasActivePlan && (
         <div>
-          <h3 className="text-sm font-medium text-white/50 mb-2">
-            Cotações de{" "}
-            {new Date(`${selectedDate}T12:00:00`).toLocaleDateString("pt-BR")}
-          </h3>
           {isPending ? (
             <div className="text-center py-6 text-white/30 text-sm">
               Carregando...
             </div>
-          ) : historicalQuotes.length === 0 ? (
+          ) : visibleQuotes.length === 0 ? (
             <div className="text-center py-6 text-white/30 text-sm">
               Sem cotações nesta data.
             </div>
           ) : (
             <ProductQuotesTable
-              rows={historicalQuotes}
+              rows={visibleQuotes}
               productSlug={productSlug}
+              hideState={!!stateFilter}
+              title={`Cotações de ${new Date(
+                `${selectedDate}T12:00:00`,
+              ).toLocaleDateString(
+                "pt-BR",
+              )}${stateFilter ? ` — ${stateFilter}` : ""}`}
             />
           )}
         </div>

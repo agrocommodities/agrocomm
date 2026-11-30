@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { usePathname } from "next/navigation";
 import { Link2, Check, Share2, X } from "lucide-react";
 
 interface ShareSidebarProps {
@@ -12,11 +11,7 @@ interface ShareSidebarProps {
 export default function ShareSidebar({ url, title }: ShareSidebarProps) {
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
-  const currentUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}${pathname}`
-      : url;
+  const currentUrl = url;
 
   const encodedUrl = encodeURIComponent(currentUrl);
   const encodedTitle = encodeURIComponent(title);

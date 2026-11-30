@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useMemo, useTransition } from "react";
+import Link from "next/link";
 import {
   X,
+  ArrowRight,
   TrendingUp,
   TrendingDown,
   ChevronUp,
@@ -13,6 +15,7 @@ import QuoteChart from "./QuoteChart";
 import QuoteNotificationButton from "./QuoteNotificationButton";
 import { getCityHistoryByRange } from "@/actions/quotes";
 import type { QuoteRow, HistoryPoint } from "@/actions/quotes";
+import { quotePath } from "@/lib/quote-products";
 
 interface Props {
   quotes: QuoteRow[];
@@ -68,6 +71,46 @@ export default function CommoditiesTableClient({
   const [isPending, startTransition] = useTransition();
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [productFilter, setProductFilter] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
+
+  const productOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of quotes) map.set(q.productSlug, q.productName);
+    return [...map.entries()].map(([slug, name]) => ({ slug, name }));
+  }, [quotes]);
+
+  const stateOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of quotes) {
+      if (!productFilter || q.productSlug === productFilter)
+        map.set(q.state, q.stateName);
+    }
+    return [...map.entries()]
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [quotes, productFilter]);
+
+  const filtered = useMemo(
+    () =>
+      quotes.filter(
+        (q) =>
+          (!productFilter || q.productSlug === productFilter) &&
+          (!stateFilter || q.state === stateFilter),
+      ),
+    [quotes, productFilter, stateFilter],
+  );
+
+  function handleProductFilter(slug: string) {
+    setProductFilter(slug);
+    if (
+      stateFilter &&
+      slug &&
+      !quotes.some((q) => q.productSlug === slug && q.state === stateFilter)
+    ) {
+      setStateFilter("");
+    }
+  }
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -79,8 +122,8 @@ export default function CommoditiesTableClient({
   }
 
   const sorted = useMemo(() => {
-    if (!sortKey) return quotes;
-    const arr = [...quotes];
+    if (!sortKey) return filtered;
+    const arr = [...filtered];
     arr.sort((a, b) => {
       let cmp = 0;
       switch (sortKey) {
@@ -103,7 +146,7 @@ export default function CommoditiesTableClient({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return arr;
-  }, [quotes, sortKey, sortDir]);
+  }, [filtered, sortKey, sortDir]);
 
   function handleRowClick(row: QuoteRow) {
     setSelected(row);
@@ -121,9 +164,61 @@ export default function CommoditiesTableClient({
   return (
     <>
       <section className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-        {/* <div className="px-5 py-4 border-b border-white/10">
-          <h2 className="font-semibold text-base">@@@{title}</h2>
-        </div> */}
+        {/* Filters */}
+        <div className="px-3 md:px-5 py-4 border-b border-white/10 flex flex-col gap-3">
+          {productOptions.length > 1 && (
+            <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0 min-w-0">
+              <legend className="sr-only">Produto</legend>
+              <FilterChip
+                active={!productFilter}
+                onClick={() => handleProductFilter("")}
+              >
+                Todos os produtos
+              </FilterChip>
+              {productOptions.map((p) => (
+                <FilterChip
+                  key={p.slug}
+                  active={productFilter === p.slug}
+                  onClick={() => handleProductFilter(p.slug)}
+                >
+                  {p.name}
+                </FilterChip>
+              ))}
+            </fieldset>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <select
+                value={stateFilter}
+                onChange={(e) => setStateFilter(e.target.value)}
+                aria-label="Filtrar por estado"
+                className="appearance-none bg-[#2a3925] border border-white/15 rounded-lg pl-3 pr-9 py-1.5 text-sm text-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-green-400/50"
+              >
+                <option value="">Todos os estados</option>
+                {stateOptions.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.code} — {s.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+            </div>
+            <span className="text-xs text-white/40">
+              {filtered.length} {filtered.length === 1 ? "cotação" : "cotações"}
+            </span>
+            {productFilter && (
+              <Link
+                href={quotePath(productFilter, stateFilter || undefined)}
+                className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-green-400 hover:text-green-300 transition-colors"
+              >
+                Ver página de{" "}
+                {productOptions.find((p) => p.slug === productFilter)?.name}
+                {stateFilter ? ` em ${stateFilter}` : ""}
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            )}
+          </div>
+        </div>
         <div className="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           <table className="w-full text-sm">
             <thead>
@@ -179,7 +274,7 @@ export default function CommoditiesTableClient({
                     <td className="px-2 md:px-5 py-3 text-white/60 min-w-0 whitespace-nowrap">
                       {row.city}
                     </td>
-                    <td className="px-2 md:px-5 py-3 text-right font-semibold whitespace-nowrap">
+                    <td className="px-2 md:px-5 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                       R$ {row.price.toFixed(2)}
                     </td>
                     <td className="px-2 md:px-5 py-3 text-right whitespace-nowrap">
@@ -254,6 +349,17 @@ export default function CommoditiesTableClient({
                 </p>
               </div>
               <VariationBadge value={selected.variation} />
+              <Link
+                href={quotePath(
+                  selected.productSlug,
+                  selected.state,
+                  selected.citySlug,
+                )}
+                className="ml-auto inline-flex items-center gap-1 rounded-lg bg-green-600 hover:bg-green-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+              >
+                Página completa
+                <ArrowRight className="w-3 h-3" />
+              </Link>
             </div>
 
             {/* Chart */}
@@ -281,5 +387,30 @@ export default function CommoditiesTableClient({
         </div>
       )}
     </>
+  );
+}
+
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+        active
+          ? "border-green-400/60 bg-green-600 text-white"
+          : "border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
