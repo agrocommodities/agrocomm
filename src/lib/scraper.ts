@@ -17,6 +17,7 @@ import {
   newsArticleTags,
   exchangeRates,
 } from "@/db/schema";
+import { isGovBrUrl, parseGovBrNews } from "@/lib/govbr-news";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1129,6 +1130,7 @@ async function fetchArticleDetails(articleUrl: string): Promise<{
     let content: string | undefined;
     let excerpt: string | undefined;
     const articleEl =
+      $("[property='rnews:articleBody']").first().html() ?? // gov.br
       $("div.materia").first().html() ??
       $(".corpo-materia").first().html() ??
       $(".content-article").first().html() ??
@@ -1344,8 +1346,8 @@ async function downloadImage(
   }
 }
 
-async function scrapeNewsNoticiasAgricolas(
-  activeSources: { url: string; category: string }[],
+async function scrapeNews(
+  activeSources: { name: string; url: string; category: string }[],
 ): Promise<RawNews[]> {
   const results: RawNews[] = [];
   const failures: string[] = [];
@@ -1357,6 +1359,27 @@ async function scrapeNewsNoticiasAgricolas(
       html = await fetchHtml(src.url);
     } catch (err) {
       recordFetchFailure("news", failures, err);
+      continue;
+    }
+
+    if (isGovBrUrl(src.url)) {
+      try {
+        for (const item of parseGovBrNews(html, src.url)) {
+          if (seenUrls.has(item.url)) continue;
+          seenUrls.add(item.url);
+          results.push({
+            title: item.title,
+            slug: `${slugify(item.title)}-${item.publishedAt.replace(/-/g, "")}`,
+            excerpt: item.title,
+            sourceUrl: item.url,
+            sourceName: src.name,
+            category: inferNewsCategory(item.title, src.category),
+            publishedAt: item.publishedAt,
+          });
+        }
+      } catch (err) {
+        recordFetchFailure("news", failures, err);
+      }
       continue;
     }
 
@@ -1475,7 +1498,7 @@ async function persistNews(items: RawNews[]): Promise<number> {
 
       if (row) {
         // Download og:image
-        if (details.ogImage) {
+        if (details.ogImage && !details.ogImage.endsWith("/logo.png")) {
           const localPath = await downloadImage(
             details.ogImage,
             item.publishedAt,
@@ -1544,7 +1567,11 @@ export async function runNewsScrape(): Promise<NewsScrapeResult> {
     await repairInvalidNewsDates();
 
     const activeNewsSources = await db
-      .select({ url: newsSources.url, category: newsSources.category })
+      .select({
+        name: newsSources.name,
+        url: newsSources.url,
+        category: newsSources.category,
+      })
       .from(newsSources)
       .where(eq(newsSources.active, 1));
 
@@ -1552,7 +1579,7 @@ export async function runNewsScrape(): Promise<NewsScrapeResult> {
       return { status: "success", inserted: 0 };
     }
 
-    const items = await scrapeNewsNoticiasAgricolas(activeNewsSources);
+    const items = await scrapeNews(activeNewsSources);
     const inserted = await persistNews(items);
     return { status: "success", inserted };
   } catch (err) {

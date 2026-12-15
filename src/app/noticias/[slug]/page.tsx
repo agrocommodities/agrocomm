@@ -1,3 +1,4 @@
+import { isGovBrUrl } from "@/lib/govbr-news";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -227,6 +228,19 @@ export default async function NewsArticlePage({
                   {article.sourceName}
                 </span>
               </div>
+              {isGovBrUrl(article.sourceUrl) && (
+                <p className="text-xs text-white/30">
+                  Conteúdo sob licença{" "}
+                  <a
+                    href="https://creativecommons.org/licenses/by-nd/3.0/deed.pt-br"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-white/50"
+                  >
+                    CC BY-ND 3.0
+                  </a>
+                </p>
+              )}
               <a
                 href={article.sourceUrl}
                 target="_blank"

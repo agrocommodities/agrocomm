@@ -116,6 +116,22 @@ const SOURCES = [
 ];
 
 const NEWS_SOURCES = [
+  // Fontes oficiais (gov.br, CC BY-ND 3.0) — ver src/lib/govbr-news.ts
+  {
+    slug: "mapa",
+    name: "Ministério da Agricultura e Pecuária",
+    url: "https://www.gov.br/agricultura/pt-br/assuntos/noticias",
+    category: "geral",
+    active: 1,
+  },
+  {
+    slug: "conab",
+    name: "Conab",
+    url: "https://www.gov.br/conab/pt-br/assuntos/noticias",
+    category: "geral",
+    active: 1,
+  },
+  // Notícias Agrícolas: bloqueia o IP do servidor via Cloudflare
   {
     slug: "na-boi",
     name: "NA — Boi",

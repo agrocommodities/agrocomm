@@ -71,6 +71,7 @@ Organized with feature subfolders: `admin/` and `auth/`. Root-level components a
 ### Scraping
 - Fetches from Scot Consultoria (pecuária), Notícias Agrícolas (grãos), and Yahoo Finance API (CBOT futures: ZS=F, ZC=F, LE=F)
 - Scraper dynamically constructs URLs per product/state from the base URL stored in `sources` table
+- News comes from the `news_sources` table (seeded in `seed.ts`): Mapa and Conab on gov.br (parser in `src/lib/govbr-news.ts`, CC BY-ND 3.0 — keep the text unaltered and credited) and Notícias Agrícolas (blocks the production IP via Cloudflare)
 - News articles store full HTML content; tags are auto-extracted with fallback generation from title keywords
 - Deduplication via `sourceUrl` UNIQUE constraint on `news_articles`
 
