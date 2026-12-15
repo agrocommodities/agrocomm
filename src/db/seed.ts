@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/libsql";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { hashPassword } from "../lib/password";
 import {
   products,
@@ -199,20 +199,24 @@ async function main() {
       "ADMIN_EMAIL e ADMIN_PASSWORD devem estar definidos no .env",
     );
   }
-  const passwordHash = await hashPassword(adminPassword);
-  await db
-    .insert(users)
-    .values({
+  // The seed runs on every deploy: ADMIN_PASSWORD is only the initial password
+  // and must never overwrite the one an existing super admin is using.
+  const [existingAdmin] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(or(eq(users.email, adminEmail), eq(users.role, "super-admin")))
+    .limit(1);
+  if (existingAdmin) {
+    console.log("Admin user already exists, keeping its password.");
+  } else {
+    await db.insert(users).values({
       name: "Admin",
       email: adminEmail,
-      passwordHash,
+      passwordHash: await hashPassword(adminPassword),
       role: "admin",
       emailVerified: 1,
-    })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: { passwordHash, role: "admin", emailVerified: 1 },
     });
+  }
 
   console.log("Seeding products…");
   for (const p of PRODUCTS) {
