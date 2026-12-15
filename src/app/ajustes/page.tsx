@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { getSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
+import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import SettingsForm from "@/components/auth/SettingsForm";
+import RoleSelector from "@/components/auth/RoleSelector";
 import AvatarUpload from "@/components/auth/AvatarUpload";
 import SubscriptionCard from "@/components/SubscriptionCard";
 import QuoteSubscriptionManager from "@/components/QuoteSubscriptionManager";
@@ -22,6 +24,8 @@ export default async function AjustesPage() {
 
   const [user] = await db
     .select({
+      email: users.email,
+      roleId: users.roleId,
       avatarUrl: users.avatarUrl,
       phoneCountryCode: users.phoneCountryCode,
       phoneNationalNumber: users.phoneNationalNumber,
@@ -35,39 +39,47 @@ export default async function AjustesPage() {
     .where(eq(users.id, session.userId))
     .limit(1);
 
-  const [subscription, quoteSubscriptions] = await Promise.all([
-    getUserSubscription(),
-    getUserQuoteSubscriptions(),
-  ]);
+  const roleId = user?.roleId ?? null;
 
+  const [subscription, quoteSubscriptions, assignableRoles, lockedRole] =
+    await Promise.all([
+      getUserSubscription(),
+      getUserQuoteSubscriptions(),
+      getSelfAssignableRoles(),
+      getLockedRoleName(roleId),
+    ]);
+
+  const lockedRoleName =
+    lockedRole ?? (user?.email === SUPER_ADMIN_EMAIL ? "Super Admin" : null);
   const hasActivePlan = subscription?.status === "active";
 
   return (
-    <main className="min-h-[80vh] flex items-center justify-center py-8">
-      <div className="w-full max-w-md">
-        <Breadcrumb items={[{ label: "Ajustes" }]} />
-        <h1 className="text-2xl font-bold mb-6 mt-1">Minha conta</h1>
+    <div className="max-w-5xl mx-auto">
+      <Breadcrumb items={[{ label: "Ajustes" }]} />
+      <h1 className="text-2xl font-bold mb-6">Ajustes</h1>
 
-        {/* Subscription */}
-        <div className="mb-6">
+      <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start">
+        <aside className="flex flex-col gap-6">
+          <section className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-6">
+            <AvatarUpload
+              currentAvatarUrl={user?.avatarUrl ?? null}
+              userName={session.name}
+              userEmail={session.email}
+            />
+          </section>
           <SubscriptionCard subscription={subscription} />
-        </div>
-
-        {/* Quote Subscriptions */}
-        <div className="mb-6">
           <QuoteSubscriptionManager
             subscriptions={quoteSubscriptions}
             hasActivePlan={hasActivePlan}
           />
-        </div>
+        </aside>
 
-        {/* Profile */}
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 shadow-xl">
-          <AvatarUpload
-            currentAvatarUrl={user?.avatarUrl ?? null}
-            userName={session.name}
+        <div className="flex min-w-0 flex-col gap-6">
+          <RoleSelector
+            roles={assignableRoles}
+            currentRoleId={roleId}
+            lockedRoleName={lockedRoleName}
           />
-          <hr className="border-white/10 my-6" />
           <SettingsForm
             defaultName={session.name}
             defaultEmail={session.email}
@@ -81,6 +93,6 @@ export default async function AjustesPage() {
           />
         </div>
       </div>
-    </main>
+    </div>
   );
 }

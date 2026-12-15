@@ -30,16 +30,16 @@ export default function SubscriptionCard({
 }: SubscriptionCardProps) {
   if (!subscription) {
     return (
-      <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+      <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-6">
         <div className="text-center">
           <Crown className="w-10 h-10 mx-auto text-white/20 mb-3" />
-          <h3 className="font-semibold text-white/80 mb-1">Sem plano ativo</h3>
-          <p className="text-sm text-white/40 mb-4">
+          <h2 className="font-semibold text-white/80 mb-1">Sem plano ativo</h2>
+          <p className="text-sm text-white/50 mb-4">
             Assine um plano para acessar recursos exclusivos
           </p>
           <Link
             href="/planos"
-            className="inline-flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-5 py-2.5 rounded-xl hover:bg-green-500 transition-colors"
+            className="inline-flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-green-500 transition-colors"
           >
             Ver planos
             <ArrowRight className="w-4 h-4" />
@@ -57,14 +57,14 @@ export default function SubscriptionCard({
     : subscription.currentPeriodEnd;
 
   return (
-    <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+    <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-6">
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-green-600 to-green-800 flex items-center justify-center">
             <Icon className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="font-bold text-lg">Plano {subscription.planName}</h3>
+            <h2 className="font-bold text-lg">Plano {subscription.planName}</h2>
             <span
               className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${status.color}`}
             >

@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { validateTurnstileToken } from "next-turnstile";
 import { db } from "@/db";
 import { users, emailVerificationTokens } from "@/db/schema";
-import { signSession } from "@/lib/auth";
+import { signSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
+import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { logAction } from "@/lib/moderation";
 import { sendEmailVerificationEmail } from "@/lib/email";
@@ -261,6 +262,59 @@ export async function updateProfileAction(
     avatarUrl,
   });
   await setSessionCookie(token);
+
+  return { success: true };
+}
+
+/** Lets users change their own role, except to or from privileged ones. */
+export async function updateOwnRoleAction(
+  roleId: number | null,
+): Promise<{ error?: string; success?: boolean }> {
+  const { getSession } = await import("@/lib/auth");
+  const session = await getSession();
+  if (!session) return { error: "Não autenticado." };
+
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, session.userId))
+    .limit(1);
+  if (!user) return { error: "Usuário não encontrado." };
+
+  if (
+    user.email === SUPER_ADMIN_EMAIL ||
+    (await getLockedRoleName(user.roleId))
+  ) {
+    return { error: "Seu cargo só pode ser alterado por um administrador." };
+  }
+
+  let roleSlug = "user";
+  if (roleId !== null) {
+    const assignable = await getSelfAssignableRoles();
+    const role = assignable.find((r) => r.id === roleId);
+    if (!role) return { error: "Este cargo não está disponível." };
+    roleSlug = role.slug;
+  }
+
+  await db
+    .update(users)
+    .set({ roleId, role: roleSlug })
+    .where(eq(users.id, user.id));
+
+  const token = await signSession({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: roleSlug,
+    roleId,
+    avatarUrl: user.avatarUrl ?? null,
+  });
+  await setSessionCookie(token);
+
+  await logAction("role_self_changed", {
+    userId: user.id,
+    details: JSON.stringify({ from: user.role, to: roleSlug }),
+  });
 
   return { success: true };
 }

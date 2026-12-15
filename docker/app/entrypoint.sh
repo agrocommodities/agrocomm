@@ -12,7 +12,8 @@ pnpm build
 DB_PATH="${DB_FILE_NAME:-file:drizzle/agrocomm.db}"
 DB_PATH="${DB_PATH#file:}"
 
-if [ ! -f "$DB_PATH" ]; then
+# -s (e não -f): um arquivo vazio, criado por uma conexão sem schema, conta como primeira execução
+if [ ! -s "$DB_PATH" ]; then
     echo "▶ First run — applying schema and seeding database..."
     mkdir -p "$(dirname "$DB_PATH")"
     pnpm push

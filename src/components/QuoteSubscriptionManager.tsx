@@ -28,13 +28,13 @@ export default function QuoteSubscriptionManager({
 
   if (!hasActivePlan) {
     return (
-      <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+      <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-6">
         <div className="text-center">
           <BellOff className="w-10 h-10 mx-auto text-white/20 mb-3" />
-          <h3 className="font-semibold text-white/80 mb-1">
+          <h2 className="font-semibold text-white/80 mb-1">
             Boletins indisponíveis
-          </h3>
-          <p className="text-sm text-white/40">
+          </h2>
+          <p className="text-sm text-white/50">
             Assine um plano para receber boletins de cotações por e-mail.
           </p>
         </div>
@@ -43,14 +43,14 @@ export default function QuoteSubscriptionManager({
   }
 
   return (
-    <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+    <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-6">
       <div className="flex items-center gap-2 mb-4">
         <Bell className="w-5 h-5 text-green-400" />
-        <h3 className="font-semibold">Cotações acompanhadas</h3>
+        <h2 className="font-semibold">Cotações acompanhadas</h2>
       </div>
 
       {items.length === 0 ? (
-        <p className="text-sm text-white/40">
+        <p className="text-sm text-white/50">
           Nenhuma cotação sendo acompanhada. Vá até a página de{" "}
           <a
             href="/cotacoes/graos"

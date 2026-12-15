@@ -36,6 +36,9 @@ services:
       - pnpm_store:/root/.local/share/pnpm/store
     entrypoint: ["/bin/bash", "-c"]
     command: ["pnpm install --frozen-lockfile && pnpm scrape"]
+    depends_on:
+      app:
+        condition: service_healthy
     networks:
       - agrocomm
 

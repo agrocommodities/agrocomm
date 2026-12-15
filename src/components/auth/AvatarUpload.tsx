@@ -12,9 +12,14 @@ import {
 interface Props {
   currentAvatarUrl: string | null;
   userName: string;
+  userEmail: string;
 }
 
-export default function AvatarUpload({ currentAvatarUrl, userName }: Props) {
+export default function AvatarUpload({
+  currentAvatarUrl,
+  userName,
+  userEmail,
+}: Props) {
   const [avatarUrl, setAvatarUrl] = useState(currentAvatarUrl);
   const [uploadState, uploadAction, uploading] = useActionState(
     async (_prev: AvatarState, formData: FormData) => {
@@ -72,10 +77,16 @@ export default function AvatarUpload({ currentAvatarUrl, userName }: Props) {
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={pending}
-          className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed"
+          aria-label="Alterar foto"
+          className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed"
         >
           <Camera className="w-6 h-6 text-white" />
         </button>
+      </div>
+
+      <div className="w-full min-w-0 text-center">
+        <p className="truncate font-semibold">{userName}</p>
+        <p className="truncate text-sm text-white/50">{userEmail}</p>
       </div>
 
       {/* Upload form */}
@@ -127,7 +138,7 @@ export default function AvatarUpload({ currentAvatarUrl, userName }: Props) {
         </p>
       )}
 
-      <p className="text-xs text-white/30">JPG, PNG ou WebP. Máximo 2 MB.</p>
+      <p className="text-xs text-white/40">JPG, PNG ou WebP. Máximo 2 MB.</p>
     </div>
   );
 }
