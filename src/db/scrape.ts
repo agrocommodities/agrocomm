@@ -1591,6 +1591,16 @@ async function persistNews(items: RawNews[]): Promise<number> {
 }
 
 async function main() {
+  // Antes de tudo: não pode depender do dia útil nem do sucesso da coleta
+  try {
+    const repaired = await repairInvalidNewsDates();
+    if (repaired > 0)
+      console.log(`[news] ${repaired} notícias com data inválida corrigidas.`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[news] Erro ao corrigir datas: ${message}`);
+  }
+
   if (shouldSkipToday()) {
     console.log("Scraping ignorado: final de semana ou feriado.");
     await db.insert(scraperLogs).values({
@@ -1647,11 +1657,6 @@ async function main() {
       console.log("[news] Nenhuma fonte de notícias ativa.");
     } else {
       const newsItems = await scrapeNewsNoticiasAgricolas(activeNS);
-      const repaired = await repairInvalidNewsDates();
-      if (repaired > 0)
-        console.log(
-          `[news] ${repaired} notícias com data inválida corrigidas.`,
-        );
       const newsInserted = await persistNews(newsItems);
       console.log(`[news] ${newsInserted} notícias processadas.`);
     }

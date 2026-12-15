@@ -1540,6 +1540,9 @@ export interface NewsScrapeResult {
 
 export async function runNewsScrape(): Promise<NewsScrapeResult> {
   try {
+    // Antes da coleta: se a fonte falhar, as datas são corrigidas mesmo assim
+    await repairInvalidNewsDates();
+
     const activeNewsSources = await db
       .select({ url: newsSources.url, category: newsSources.category })
       .from(newsSources)
@@ -1550,7 +1553,6 @@ export async function runNewsScrape(): Promise<NewsScrapeResult> {
     }
 
     const items = await scrapeNewsNoticiasAgricolas(activeNewsSources);
-    await repairInvalidNewsDates();
     const inserted = await persistNews(items);
     return { status: "success", inserted };
   } catch (err) {
