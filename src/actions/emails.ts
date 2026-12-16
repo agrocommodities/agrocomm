@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, asc, desc, gt } from "drizzle-orm";
+import { eq, asc, desc, gt, gte } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bulletinSchedules,
@@ -410,7 +410,10 @@ export async function sendQuotesBulletinNowAction(to: string) {
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))
     return { error: "E-mail inválido." };
 
-  const today = new Date().toISOString().slice(0, 10);
+  // As fontes publicam com a data do último pregão, que raramente é a de hoje
+  const minDate = new Date(Date.now() - 7 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
   const recentQuotes = await db
     .select({
@@ -424,12 +427,12 @@ export async function sendQuotesBulletinNowAction(to: string) {
     .innerJoin(products, eq(quotes.productId, products.id))
     .leftJoin(cities, eq(quotes.cityId, cities.id))
     .leftJoin(states, eq(cities.stateId, states.id))
-    .where(eq(quotes.quoteDate, today))
-    .orderBy(desc(quotes.createdAt))
+    .where(gte(quotes.quoteDate, minDate))
+    .orderBy(desc(quotes.quoteDate), desc(quotes.createdAt))
     .limit(10);
 
   if (recentQuotes.length === 0)
-    return { error: "Nenhuma cotação disponível para hoje." };
+    return { error: "Nenhuma cotação nos últimos 7 dias." };
 
   const formatted = recentQuotes.map((q) => ({
     productName: q.productName,

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { eq, and, sql, desc, asc, gt, gte } from "drizzle-orm";
+import { eq, and, or, sql, desc, asc, gt, gte } from "drizzle-orm";
 import { getQuoteProduct } from "../lib/quote-products";
 import { createDb } from "./client";
 import {
@@ -30,19 +30,30 @@ import { generateUnsubscribeToken } from "../lib/unsubscribe";
 
 const db = createDb();
 
+/**
+ * Idade máxima de uma cotação diária no boletim. As fontes publicam com a data
+ * do último pregão, que pode ser de dias atrás (fins de semana e feriados).
+ */
+const DAILY_QUOTE_MAX_AGE_DAYS = 7;
+
 async function shouldSendBulletin(
   bulletinType: string,
 ): Promise<{ send: boolean; previousSentAt: string | null }> {
+  // Sem agenda salva no painel, grava a padrão (dias úteis, 7h e 17h): sem o
+  // registro não haveria onde guardar o último envio e o boletim se repetiria
+  // a cada execução do timer.
+  await db
+    .insert(bulletinSchedules)
+    .values({ bulletinType })
+    .onConflictDoNothing();
+
   const [schedule] = await db
     .select()
     .from(bulletinSchedules)
     .where(eq(bulletinSchedules.bulletinType, bulletinType))
     .limit(1);
 
-  if (!schedule) {
-    // No schedule configured — use legacy behavior (always send)
-    return { send: true, previousSentAt: null };
-  }
+  if (!schedule) return { send: false, previousSentAt: null };
 
   const skip = { send: false, previousSentAt: schedule.lastSentAt };
   if (!schedule.enabled) return skip;
@@ -137,7 +148,10 @@ async function sendQuoteBulletins() {
         ),
       );
 
-    if (followed.length === 0) continue;
+    if (followed.length === 0) {
+      console.log(`  User ${sub.userId} skipped: no quotes followed by email.`);
+      continue;
+    }
 
     // Get latest quotes for followed products/cities
     const today = new Date().toISOString().slice(0, 10);
@@ -150,19 +164,20 @@ async function sendQuoteBulletins() {
     }> = [];
 
     for (const f of followed) {
-      // As médias de leilão saem horas ou dias depois do evento, então quase
-      // nunca têm a data de hoje: avisa quando uma nova é coletada.
+      // quoteDate é a data publicada pela fonte, quase nunca a de hoje (pregão
+      // anterior, leilões de dias atrás): o que define a novidade é a coleta.
       const auctionDays = getQuoteProduct(f.productSlug)?.latestPerCityDays;
-      const conditions = [eq(quotes.productId, f.productId)];
-      if (auctionDays) {
-        const minDate = new Date(Date.now() - auctionDays * 86_400_000);
-        conditions.push(
-          gt(quotes.createdAt, sinceSql),
-          gte(quotes.quoteDate, minDate.toISOString().slice(0, 10)),
-        );
-      } else {
-        conditions.push(eq(quotes.quoteDate, today));
-      }
+      const maxAgeDays = auctionDays ?? DAILY_QUOTE_MAX_AGE_DAYS;
+      const minDate = new Date(Date.now() - maxAgeDays * 86_400_000);
+      const collectedSince = gt(quotes.createdAt, sinceSql);
+      const conditions = [
+        eq(quotes.productId, f.productId),
+        gte(quotes.quoteDate, minDate.toISOString().slice(0, 10)),
+        // O preço do dia pode ser atualizado sem mudar createdAt
+        auctionDays
+          ? collectedSince
+          : or(collectedSince, eq(quotes.quoteDate, today)),
+      ];
       if (f.cityId) {
         conditions.push(eq(quotes.cityId, f.cityId));
       }
@@ -180,9 +195,10 @@ async function sendQuoteBulletins() {
 
       if (latestQuote) {
         quotesData.push({
-          productName: auctionDays
-            ? `${f.productName} (${latestQuote.quoteDate.split("-").reverse().join("/")})`
-            : f.productName,
+          productName:
+            auctionDays || latestQuote.quoteDate !== today
+              ? `${f.productName} (${latestQuote.quoteDate.split("-").reverse().join("/")})`
+              : f.productName,
           cityName: f.cityName ?? "Todas",
           stateName: f.stateName ?? "",
           price: latestQuote.price,
@@ -191,7 +207,9 @@ async function sendQuoteBulletins() {
       }
     }
 
-    if (quotesData.length > 0) {
+    if (quotesData.length === 0) {
+      console.log(`  User ${sub.userId} skipped: no new quotes.`);
+    } else {
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL ?? "https://agrocomm.com.br";
       const token = generateUnsubscribeToken(sub.userId, sub.userEmail);
