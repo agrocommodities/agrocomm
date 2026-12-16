@@ -28,12 +28,18 @@ export default async function Header() {
   return (
     <header className="sticky z-50 top-0 bg-alt-background">
       {/* Top row: logo + user actions */}
-      <div className="flex items-center justify-between gap-2 md:gap-6 px-2 md:px-0 py-3 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between gap-1 min-[360px]:gap-2 md:gap-6 px-2 md:px-0 py-3 max-w-7xl mx-auto">
         <Link
           href="/"
-          className="flex items-center gap-2 text-2xl font-bold shrink-0"
+          className="flex items-center gap-1.5 min-[400px]:gap-2 text-lg min-[400px]:text-2xl font-bold shrink-0"
         >
-          <Image src="/images/logo.svg" alt="AgroComm" width={36} height={36} />
+          <Image
+            src="/images/logo.svg"
+            alt="AgroComm"
+            width={36}
+            height={36}
+            className="w-7 h-7 min-[400px]:w-9 min-[400px]:h-9"
+          />
           AgroComm
         </Link>
 
@@ -65,6 +71,16 @@ export default async function Header() {
 
         {/* User actions */}
         <div className="flex items-center gap-1 shrink-0">
+          {/* Mobile: the crown is hidden below 360px so the row never wraps */}
+          {showSubscribeLink && (
+            <Link
+              href="/planos"
+              className="xl:hidden inline-flex items-center gap-1 py-2 min-[360px]:px-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap text-green-400 hover:text-green-300 transition-colors"
+            >
+              <Crown className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0" />
+              {subscribeLinkLabel}
+            </Link>
+          )}
           {session && (
             <MessageIcon
               userId={session.userId}
@@ -90,15 +106,6 @@ export default async function Header() {
                 {l.name}
               </Link>
             ),
-          )}
-          {showSubscribeLink && (
-            <Link
-              href="/planos"
-              className="text-sm font-semibold whitespace-nowrap text-green-400 hover:text-green-300 transition-colors flex items-center gap-1"
-            >
-              <Crown className="w-3.5 h-3.5" />
-              {subscribeLinkLabel}
-            </Link>
           )}
         </div>
       </nav>

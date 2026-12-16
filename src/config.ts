@@ -7,12 +7,15 @@ import {
   ShoppingBag,
   Briefcase,
   Sparkles,
-  Instagram,
-  Facebook,
-  Youtube,
-  Linkedin,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { ComponentType, SVGProps } from "react";
+import {
+  FacebookIcon,
+  InstagramIcon,
+  LinkedinIcon,
+  YoutubeIcon,
+} from "@/components/SocialIcons";
 import { TIP_COMMODITIES, type TipMarket } from "@/lib/tip-commodities";
 
 export interface NavLink {
@@ -136,12 +139,16 @@ export interface SocialLink {
   name: string;
   /** URL completa do perfil; vazio = o ícone não aparece no rodapé */
   href: string;
-  icon: LucideIcon;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
 }
 
 export const socialLinks: SocialLink[] = [
-  { name: "Instagram", href: "", icon: Instagram },
-  { name: "Facebook", href: "", icon: Facebook },
-  { name: "YouTube", href: "", icon: Youtube },
-  { name: "LinkedIn", href: "", icon: Linkedin },
+  { name: "Instagram", href: "", icon: InstagramIcon },
+  {
+    name: "Facebook",
+    href: "https://www.facebook.com/agrocommbr",
+    icon: FacebookIcon,
+  },
+  { name: "YouTube", href: "", icon: YoutubeIcon },
+  { name: "LinkedIn", href: "", icon: LinkedinIcon },
 ];
