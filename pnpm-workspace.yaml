@@ -13,3 +13,6 @@ minimumReleaseAgeExclude:
 onlyBuiltDependencies:
   - esbuild
   - sharp
+overrides:
+  # email-templates fixa nodemailer ^7, com vulnerabilidades conhecidas
+  'email-templates>nodemailer': ^10.6.7

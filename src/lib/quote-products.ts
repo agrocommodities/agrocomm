@@ -6,6 +6,15 @@ export interface QuoteProductMeta {
   emoji: string;
   category: QuoteCategorySlug;
   categoryLabel: string;
+  /**
+   * Produtos sem cotação diária (leilões): cada praça exibe sua cotação mais
+   * recente dentro desta janela de dias, em vez de só as da última data.
+   */
+  latestPerCityDays?: number;
+  /** O que o preço representa, quando o nome do produto não deixa claro */
+  note?: string;
+  /** Nome usado em frases de SEO ("Preço do ..."); padrão: label */
+  seoName?: string;
 }
 
 export const QUOTE_PRODUCTS: QuoteProductMeta[] = [
@@ -22,6 +31,16 @@ export const QUOTE_PRODUCTS: QuoteProductMeta[] = [
     emoji: "🐄",
     category: "pecuaria",
     categoryLabel: "Pecuária",
+  },
+  {
+    slug: "leiloes-gado",
+    label: "Leilões de Gado",
+    emoji: "🔨",
+    category: "pecuaria",
+    categoryLabel: "Pecuária",
+    latestPerCityDays: 60,
+    note: "Preço médio do bezerro macho de corte até 12 meses, por kg vivo, no último leilão de cada praça",
+    seoName: "bezerro em leilões de gado",
   },
   {
     slug: "soja",
@@ -54,6 +73,11 @@ export function getQuoteProductsByCategory(
   category: QuoteCategorySlug,
 ): QuoteProductMeta[] {
   return QUOTE_PRODUCTS.filter((p) => p.category === category);
+}
+
+/** Cotado por evento (leilão), não diariamente */
+export function isAuctionProduct(slug: string): boolean {
+  return getQuoteProduct(slug)?.latestPerCityDays !== undefined;
 }
 
 export const SITE_URL = "https://agrocomm.com.br";

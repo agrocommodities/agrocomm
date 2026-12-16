@@ -6,20 +6,15 @@ import {
   Users,
   DollarSign,
   TrendingUp,
-  Gift,
   Settings,
   Bell,
-  ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 import {
-  adminGrantPlan,
-  adminChangePlan,
-  adminCancelSubscription,
   updatePlanAction,
   updateAlertSettingAction,
   type AdminSubscriptionRow,
 } from "@/actions/admin-subscriptions";
+import SubscriptionsTab from "./SubscriptionsTab";
 
 interface Props {
   subscriptions: AdminSubscriptionRow[];
@@ -49,19 +44,14 @@ interface Props {
   }>;
   stats: {
     activeSubscriptions: number;
+    grantedSubscriptions: number;
     totalRevenue: number;
     newThisMonth: number;
   };
   users: Array<{ id: number; name: string; email: string }>;
+  currentUserId: number | null;
+  canGrant: boolean;
 }
-
-const statusLabels: Record<string, { label: string; color: string }> = {
-  active: { label: "Ativo", color: "text-green-400 bg-green-400/10" },
-  cancelled: { label: "Cancelado", color: "text-red-400 bg-red-400/10" },
-  expired: { label: "Expirado", color: "text-yellow-400 bg-yellow-400/10" },
-  past_due: { label: "Pendente", color: "text-orange-400 bg-orange-400/10" },
-  pending: { label: "Aguardando", color: "text-blue-400 bg-blue-400/10" },
-};
 
 const alertTypeLabels: Record<string, string> = {
   card_declined: "Cartão recusado",
@@ -72,81 +62,18 @@ const alertTypeLabels: Record<string, string> = {
 };
 
 export default function SubscriptionsManager({
-  subscriptions: initialSubs,
+  subscriptions,
   plans: initialPlans,
   alertSettings: initialAlerts,
   stats,
   users,
+  currentUserId,
+  canGrant,
 }: Props) {
   const [tab, setTab] = useState<"subs" | "plans" | "alerts">("subs");
-  const [subs, setSubs] = useState(initialSubs);
   const [plans, setPlans] = useState(initialPlans);
   const [alerts, setAlerts] = useState(initialAlerts);
-  const [showGrant, setShowGrant] = useState(false);
-  const [isPending, startTransition] = useTransition();
-
-  // Grant form state
-  const [grantUserId, setGrantUserId] = useState("");
-  const [grantPlanSlug, setGrantPlanSlug] = useState("bronze");
-  const [grantUntil, setGrantUntil] = useState("");
-  const [grantLifetime, setGrantLifetime] = useState(false);
-
-  function handleGrant() {
-    if (!grantUserId) return;
-    startTransition(async () => {
-      const result = await adminGrantPlan(
-        Number(grantUserId),
-        grantPlanSlug,
-        grantLifetime ? null : grantUntil || null,
-      );
-      if (result.success) {
-        setShowGrant(false);
-        window.location.reload();
-      }
-    });
-  }
-
-  function handleChangePlan(subId: number, newSlug: string) {
-    startTransition(async () => {
-      const result = await adminChangePlan(subId, newSlug);
-      if (result.success) {
-        setSubs((prev) =>
-          prev.map((s) =>
-            s.id === subId
-              ? {
-                  ...s,
-                  planSlug: newSlug,
-                  planName:
-                    plans.find((p) => p.slug === newSlug)?.name ?? s.planName,
-                }
-              : s,
-          ),
-        );
-      }
-    });
-  }
-
-  function handleCancel(subId: number) {
-    if (!confirm("Cancelar esta assinatura?")) return;
-    startTransition(async () => {
-      try {
-        const result = await adminCancelSubscription(subId);
-        if (result.success) {
-          setSubs((prev) =>
-            prev.map((s) =>
-              s.id === subId ? { ...s, status: "cancelled" } : s,
-            ),
-          );
-        } else {
-          alert("Erro ao cancelar assinatura.");
-        }
-      } catch (err) {
-        alert(
-          err instanceof Error ? err.message : "Erro ao cancelar assinatura.",
-        );
-      }
-    });
-  }
+  const [, startTransition] = useTransition();
 
   function handleUpdatePlan(
     planId: number,
@@ -180,7 +107,9 @@ export default function SubscriptionsManager({
           <Users className="w-8 h-8 text-green-400" />
           <div>
             <p className="text-2xl font-bold">{stats.activeSubscriptions}</p>
-            <p className="text-xs text-white/50">Assinaturas ativas</p>
+            <p className="text-xs text-white/50">
+              Assinaturas ativas ({stats.grantedSubscriptions} concedidas)
+            </p>
           </div>
         </div>
         <div className="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-3">
@@ -226,184 +155,13 @@ export default function SubscriptionsManager({
 
       {/* Tab content: Subscriptions */}
       {tab === "subs" && (
-        <div>
-          {/* Grant button */}
-          <button
-            type="button"
-            onClick={() => setShowGrant(!showGrant)}
-            className="mb-4 flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-500 transition-colors cursor-pointer"
-          >
-            <Gift className="w-4 h-4" />
-            Conceder plano
-            {showGrant ? (
-              <ChevronUp className="w-3 h-3" />
-            ) : (
-              <ChevronDown className="w-3 h-3" />
-            )}
-          </button>
-
-          {/* Grant form */}
-          {showGrant && (
-            <div className="bg-white/5 border border-white/10 rounded-xl p-4 mb-4 space-y-3">
-              <div>
-                <label className="text-xs text-white/50 block mb-1">
-                  Usuário
-                  <select
-                    value={grantUserId}
-                    onChange={(e) => setGrantUserId(e.target.value)}
-                    className="w-full bg-[#2a3925] border border-white/10 rounded-lg px-3 py-2 text-sm mt-1"
-                  >
-                    <option value="">Selecione um usuário</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({u.email})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div>
-                <label className="text-xs text-white/50 block mb-1">
-                  Plano
-                  <select
-                    value={grantPlanSlug}
-                    onChange={(e) => setGrantPlanSlug(e.target.value)}
-                    className="w-full bg-[#2a3925] border border-white/10 rounded-lg px-3 py-2 text-sm mt-1"
-                  >
-                    {plans.map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={grantLifetime}
-                    onChange={(e) => setGrantLifetime(e.target.checked)}
-                    className="accent-green-500"
-                  />
-                  Vitalício
-                </label>
-                {!grantLifetime && (
-                  <input
-                    type="date"
-                    value={grantUntil}
-                    onChange={(e) => setGrantUntil(e.target.value)}
-                    className="bg-[#2a3925] border border-white/10 rounded-lg px-3 py-2 text-sm"
-                  />
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={handleGrant}
-                disabled={isPending || !grantUserId}
-                className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-500 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {isPending ? "Concedendo…" : "Conceder"}
-              </button>
-            </div>
-          )}
-
-          {/* Subscriptions table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-white/10 text-white/50 text-left">
-                  <th className="pb-2 font-medium">Usuário</th>
-                  <th className="pb-2 font-medium">Plano</th>
-                  <th className="pb-2 font-medium">Status</th>
-                  <th className="pb-2 font-medium">Período</th>
-                  <th className="pb-2 font-medium">Vencimento</th>
-                  <th className="pb-2 font-medium">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {subs.map((sub) => {
-                  const s = statusLabels[sub.status] ?? statusLabels.pending;
-                  return (
-                    <tr
-                      key={sub.id}
-                      className="border-b border-white/5 hover:bg-white/5"
-                    >
-                      <td className="py-3">
-                        <div className="font-medium">{sub.userName}</div>
-                        <div className="text-xs text-white/40">
-                          {sub.userEmail}
-                        </div>
-                      </td>
-                      <td className="py-3">
-                        <select
-                          value={sub.planSlug}
-                          onChange={(e) =>
-                            handleChangePlan(sub.id, e.target.value)
-                          }
-                          className="bg-[#2a3925] border border-white/10 rounded px-2 py-1 text-xs"
-                        >
-                          {plans.map((p) => (
-                            <option key={p.slug} value={p.slug}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-3">
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${s.color}`}
-                        >
-                          {s.label}
-                        </span>
-                        {sub.grantedByAdmin ? (
-                          <span className="ml-1 text-xs text-yellow-400">
-                            (admin)
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="py-3 text-white/60 text-xs">
-                        {sub.grantedByAdmin
-                          ? sub.grantedUntil
-                            ? `Até ${new Date(sub.grantedUntil).toLocaleDateString("pt-BR")}`
-                            : "Vitalício"
-                          : sub.period === "weekly"
-                            ? "Semanal"
-                            : "Mensal"}
-                      </td>
-                      <td className="py-3 text-white/60 text-xs">
-                        {sub.currentPeriodEnd
-                          ? new Date(sub.currentPeriodEnd).toLocaleDateString(
-                              "pt-BR",
-                            )
-                          : "—"}
-                      </td>
-                      <td className="py-3">
-                        {sub.status === "active" && (
-                          <button
-                            type="button"
-                            onClick={() => handleCancel(sub.id)}
-                            disabled={isPending}
-                            className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {subs.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-white/40">
-                      Nenhuma assinatura encontrada.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <SubscriptionsTab
+          subscriptions={subscriptions}
+          plans={plans}
+          users={users}
+          currentUserId={currentUserId}
+          canGrant={canGrant}
+        />
       )}
 
       {/* Tab content: Plans */}

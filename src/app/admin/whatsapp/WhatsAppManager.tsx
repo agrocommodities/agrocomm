@@ -15,6 +15,7 @@ import {
   MessageSquare,
   AlertTriangle,
   Phone,
+  Power,
   X,
 } from "lucide-react";
 import {
@@ -23,6 +24,7 @@ import {
   deleteSubscriber,
   toggleSubscriber,
   sendManualSubscribersQuotes,
+  setWhatsAppBulletinsEnabledAction,
 } from "@/actions/whatsapp";
 import type { WhatsAppSubscriber, WhatsAppLogEntry } from "@/actions/whatsapp";
 
@@ -46,12 +48,15 @@ export default function WhatsAppManager({
   initialLogs,
   allProducts,
   stats,
+  enabled,
 }: {
   initialSubscribers: WhatsAppSubscriber[];
   initialLogs: WhatsAppLogEntry[];
   allProducts: Product[];
   stats: Stats;
+  enabled: boolean;
 }) {
+  const [toggleError, setToggleError] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<{
     total: number;
@@ -144,6 +149,11 @@ export default function WhatsAppManager({
     setSendResult(null);
     try {
       const result = await sendManualSubscribersQuotes();
+      if (!result.started) {
+        // Outro membro da equipe desligou os envios nesse meio-tempo
+        router.refresh();
+        return;
+      }
       setSendResult({ total: result.total, started: result.started });
     } catch {
       setSendResult({ total: 0, error: true });
@@ -160,6 +170,27 @@ export default function WhatsAppManager({
     });
   }
 
+  function handleToggleSystem() {
+    if (
+      enabled &&
+      !confirm(
+        "Desativar os boletins e cotações por WhatsApp para todos? Nenhuma mensagem será enviada até você reativar.",
+      )
+    )
+      return;
+    setToggleError(false);
+    setSendResult(null);
+    startTransition(async () => {
+      try {
+        const result = await setWhatsAppBulletinsEnabledAction(!enabled);
+        if (!result.success) setToggleError(true);
+        router.refresh();
+      } catch {
+        setToggleError(true);
+      }
+    });
+  }
+
   function handleToggle(id: number) {
     startTransition(async () => {
       await toggleSubscriber(id);
@@ -169,6 +200,52 @@ export default function WhatsAppManager({
 
   return (
     <>
+      {/* Liga/desliga geral */}
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border ${
+          enabled
+            ? "bg-green-500/10 border-green-500/20"
+            : "bg-yellow-500/10 border-yellow-500/30"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <Power
+            className={`w-5 h-5 mt-0.5 shrink-0 ${enabled ? "text-green-400" : "text-yellow-400"}`}
+          />
+          <div>
+            <p className="font-medium">
+              Boletins e cotações por WhatsApp{" "}
+              {enabled ? "ativados" : "desativados"}
+            </p>
+            <p className="text-sm text-white/50">
+              {enabled
+                ? "O envio diário e o envio manual estão funcionando."
+                : "Nenhum envio é feito, nem o diário nem o manual. As preferências dos usuários foram mantidas."}
+            </p>
+            {toggleError && (
+              <p role="alert" className="text-sm text-red-400 mt-1">
+                Não foi possível alterar. Tente novamente.
+              </p>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Boletins e cotações por WhatsApp"
+          onClick={handleToggleSystem}
+          disabled={isPending}
+          className={`shrink-0 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer ${
+            enabled
+              ? "bg-white/10 hover:bg-white/15"
+              : "bg-green-600 hover:bg-green-700"
+          }`}
+        >
+          {enabled ? "Desativar" : "Ativar"}
+        </button>
+      </div>
+
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
@@ -207,7 +284,7 @@ export default function WhatsAppManager({
         <button
           type="button"
           onClick={handleSendAll}
-          disabled={sending}
+          disabled={sending || !enabled}
           className="flex items-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg text-sm font-medium transition-colors"
         >
           <Send className={`w-4 h-4 ${sending ? "animate-pulse" : ""}`} />

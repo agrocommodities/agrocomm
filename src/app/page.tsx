@@ -152,7 +152,8 @@ export default async function HomePage() {
     getUserSubscription(),
   ]);
 
-  const planSlug = subscription?.planSlug;
+  const planSlug =
+    subscription?.status === "active" ? subscription.planSlug : undefined;
   const showSubscriptionCTA = planSlug !== "ouro";
 
   const pecuaria = sampleQuotes(

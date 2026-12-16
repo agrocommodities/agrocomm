@@ -1081,6 +1081,9 @@ export async function impersonateUserAction(userId: number) {
     .where(eq(users.id, userId))
     .limit(1);
   if (!target) return { error: "Usuário não encontrado." };
+  if (target.email === SUPER_ADMIN_EMAIL) {
+    return { error: "Não é possível entrar como o Super Admin." };
+  }
 
   // Save the current admin token so we can restore it later
   const currentToken = cookieStore.get("session")?.value;

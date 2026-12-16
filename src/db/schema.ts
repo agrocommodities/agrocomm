@@ -972,6 +972,14 @@ export const emailTemplateConfigs = sqliteTable("email_template_configs", {
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ── Configurações Gerais ─────────────────────────────────────────────────────
+
+export const appSettings = sqliteTable("app_settings", {
+  key: text().primaryKey(), // ex: "whatsapp_bulletins_enabled"
+  value: text().notNull(),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
 // ── Agenda de Boletins ────────────────────────────────────────────────────────
 
 export const bulletinSchedules = sqliteTable("bulletin_schedules", {

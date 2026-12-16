@@ -9,7 +9,8 @@ import {
   sources,
   chicagoQuotes,
 } from "@/db/schema";
-import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
+import { eq, and, gte, lte, desc, notInArray, sql } from "drizzle-orm";
+import { QUOTE_PRODUCTS, getQuoteProduct } from "@/lib/quote-products";
 
 export type QuoteRow = {
   id: number;
@@ -54,13 +55,23 @@ async function latestQuoteDateForProduct(productSlug: string): Promise<string> {
   return row?.d ?? new Date().toISOString().slice(0, 10);
 }
 
-/** Retorna a data mais recente para uma categoria específica */
+const AUCTION_PRODUCTS = QUOTE_PRODUCTS.filter((p) => p.latestPerCityDays);
+const notAuction = notInArray(
+  products.slug,
+  AUCTION_PRODUCTS.map((p) => p.slug),
+);
+
+/**
+ * Retorna a data mais recente para uma categoria específica.
+ * Ignora leilões: ocorrem em dias próprios e, se definissem a data da
+ * categoria, esconderiam as cotações diárias.
+ */
 async function latestQuoteDateForCategory(category: string): Promise<string> {
   const [row] = await db
     .select({ d: quotes.quoteDate })
     .from(quotes)
     .innerJoin(products, eq(quotes.productId, products.id))
-    .where(eq(products.category, category))
+    .where(and(eq(products.category, category), notAuction))
     .orderBy(desc(quotes.quoteDate))
     .limit(1);
   return row?.d ?? new Date().toISOString().slice(0, 10);
@@ -83,6 +94,36 @@ const BASE_SELECT = {
   quoteDate: quotes.quoteDate,
 };
 
+/** Cotação mais recente de cada praça, para produtos sem cotação diária */
+async function latestQuotesPerCity(
+  productSlug: string,
+  days: number,
+): Promise<QuoteRow[]> {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+
+  const rows = await db
+    .select(BASE_SELECT)
+    .from(quotes)
+    .innerJoin(products, eq(quotes.productId, products.id))
+    .innerJoin(cities, eq(quotes.cityId, cities.id))
+    .innerJoin(states, eq(cities.stateId, states.id))
+    .where(
+      and(
+        eq(products.slug, productSlug),
+        gte(quotes.quoteDate, since.toISOString().slice(0, 10)),
+      ),
+    )
+    .orderBy(states.code, cities.name, desc(quotes.quoteDate));
+
+  const seen = new Set<number>();
+  return rows.filter((row) => {
+    if (seen.has(row.cityId)) return false;
+    seen.add(row.cityId);
+    return true;
+  });
+}
+
 // ── Queries ───────────────────────────────────────────────────────────────────
 
 export async function getTodayQuotes(): Promise<QuoteRow[]> {
@@ -104,9 +145,9 @@ export async function getTodayQuotes(): Promise<QuoteRow[]> {
     .innerJoin(sources, eq(quotes.sourceId, sources.id))
     .where(
       dates.length === 1
-        ? eq(quotes.quoteDate, dates[0])
-        : sql`(${products.category} = 'graos' AND ${quotes.quoteDate} = ${graosDate})
-           OR (${products.category} = 'pecuaria' AND ${quotes.quoteDate} = ${pecuariaDate})`,
+        ? and(notAuction, eq(quotes.quoteDate, dates[0]))
+        : sql`${notAuction} AND ((${products.category} = 'graos' AND ${quotes.quoteDate} = ${graosDate})
+           OR (${products.category} = 'pecuaria' AND ${quotes.quoteDate} = ${pecuariaDate}))`,
     )
     .orderBy(products.category, products.name, states.code, cities.name);
 }
@@ -115,14 +156,27 @@ export async function getQuotesByCategory(
   category: string,
 ): Promise<QuoteRow[]> {
   const date = await latestQuoteDateForCategory(category);
-  return db
+  const daily = await db
     .select(BASE_SELECT)
     .from(quotes)
     .innerJoin(products, eq(quotes.productId, products.id))
     .innerJoin(cities, eq(quotes.cityId, cities.id))
     .innerJoin(states, eq(cities.stateId, states.id))
-    .where(and(eq(products.category, category), eq(quotes.quoteDate, date)))
+    .where(
+      and(
+        eq(products.category, category),
+        eq(quotes.quoteDate, date),
+        notAuction,
+      ),
+    )
     .orderBy(products.name, states.code, cities.name);
+
+  const auctions = await Promise.all(
+    AUCTION_PRODUCTS.filter((p) => p.category === category).map((p) =>
+      latestQuotesPerCity(p.slug, p.latestPerCityDays ?? 0),
+    ),
+  );
+  return [...daily, ...auctions.flat()];
 }
 
 /**
@@ -224,6 +278,15 @@ export async function getCityHistoryByRange(
 export async function getProductQuotes(
   productSlug: string,
 ): Promise<{ today: QuoteRow[]; cityHistories: CityLine[] }> {
+  const perCityDays = getQuoteProduct(productSlug)?.latestPerCityDays;
+  if (perCityDays) {
+    const [latest, histories] = await Promise.all([
+      latestQuotesPerCity(productSlug, perCityDays),
+      getProductCityHistories(productSlug),
+    ]);
+    return { today: latest, cityHistories: histories };
+  }
+
   const date = await latestQuoteDateForProduct(productSlug);
 
   const today = await db

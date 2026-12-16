@@ -10,8 +10,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import CommodityBulletinsBanner from "./CommodityBulletinsBanner";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const SLIDES = [
   {
@@ -187,7 +186,11 @@ function HighlightsCarousel() {
   );
 }
 
-export default function HomeCalculatorBanner() {
+export default function HomeCalculatorBanner({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const pathname = usePathname();
 
   if (pathname !== "/") return null;
@@ -196,7 +199,7 @@ export default function HomeCalculatorBanner() {
     <div className="bg-background pt-3 md:pt-5">
       <div className="mx-auto grid max-w-7xl gap-4 px-2 md:gap-8 md:px-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <HighlightsCarousel />
-        <CommodityBulletinsBanner />
+        {children}
       </div>
     </div>
   );

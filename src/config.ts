@@ -35,6 +35,7 @@ export const navLinks: NavLink[] = [
     children: [
       { name: "Boi Gordo", href: "/cotacoes/boi-gordo" },
       { name: "Vaca Gorda", href: "/cotacoes/vaca-gorda" },
+      { name: "Leilões de Gado", href: "/cotacoes/leiloes-gado" },
       {
         name: "Calculadora",
         href: "/ferramentas/calculadora-pecuaria",

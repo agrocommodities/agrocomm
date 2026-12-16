@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/libsql";
 import { eq, and, sql, desc, asc, gt, gte } from "drizzle-orm";
+import { getQuoteProduct } from "../lib/quote-products";
 import {
   bulletinSchedules,
   subscriptions,
@@ -24,6 +25,7 @@ import {
   sendPixPaymentEmail,
   sendBoletoPaymentEmail,
 } from "../lib/email";
+import { expireOverdueSubscriptions } from "../lib/subscription-expiry";
 import { generateUnsubscribeToken } from "../lib/unsubscribe";
 
 const db = drizzle(process.env.DB_FILE_NAME!);
@@ -71,12 +73,25 @@ async function shouldSendBulletin(
   return { send: true, previousSentAt: schedule.lastSentAt };
 }
 
+/**
+ * Início do período coberto pelo boletim: último envio ou últimas 24h,
+ * no formato do datetime('now') do SQLite ("YYYY-MM-DD HH:MM:SS", UTC).
+ */
+function sqlDateSince(previousSentAt: string | null): string {
+  const since = previousSentAt
+    ? new Date(previousSentAt)
+    : new Date(Date.now() - 86_400_000);
+  return since.toISOString().slice(0, 19).replace("T", " ");
+}
+
 async function sendQuoteBulletins() {
   console.log("Sending quote bulletins...");
-  if (!(await shouldSendBulletin("quotes")).send) {
+  const { send, previousSentAt } = await shouldSendBulletin("quotes");
+  if (!send) {
     console.log("  Skipped (outside scheduled window).");
     return;
   }
+  const sinceSql = sqlDateSince(previousSentAt);
 
   // Get all active subscribers with emailBulletins enabled and no opt-out
   const activeSubs = await db
@@ -105,6 +120,7 @@ async function sendQuoteBulletins() {
     const followed = await db
       .select({
         productId: userQuoteSubscriptions.productId,
+        productSlug: products.slug,
         productName: products.name,
         cityId: userQuoteSubscriptions.cityId,
         cityName: cities.name,
@@ -134,10 +150,19 @@ async function sendQuoteBulletins() {
     }> = [];
 
     for (const f of followed) {
-      const conditions = [
-        eq(quotes.productId, f.productId),
-        eq(quotes.quoteDate, today),
-      ];
+      // As médias de leilão saem horas ou dias depois do evento, então quase
+      // nunca têm a data de hoje: avisa quando uma nova é coletada.
+      const auctionDays = getQuoteProduct(f.productSlug)?.latestPerCityDays;
+      const conditions = [eq(quotes.productId, f.productId)];
+      if (auctionDays) {
+        const minDate = new Date(Date.now() - auctionDays * 86_400_000);
+        conditions.push(
+          gt(quotes.createdAt, sinceSql),
+          gte(quotes.quoteDate, minDate.toISOString().slice(0, 10)),
+        );
+      } else {
+        conditions.push(eq(quotes.quoteDate, today));
+      }
       if (f.cityId) {
         conditions.push(eq(quotes.cityId, f.cityId));
       }
@@ -146,15 +171,18 @@ async function sendQuoteBulletins() {
         .select({
           price: quotes.price,
           variation: quotes.variation,
+          quoteDate: quotes.quoteDate,
         })
         .from(quotes)
         .where(and(...conditions))
-        .orderBy(desc(quotes.createdAt))
+        .orderBy(desc(quotes.quoteDate), desc(quotes.createdAt))
         .limit(1);
 
       if (latestQuote) {
         quotesData.push({
-          productName: f.productName,
+          productName: auctionDays
+            ? `${f.productName} (${latestQuote.quoteDate.split("-").reverse().join("/")})`
+            : f.productName,
           cityName: f.cityName ?? "Todas",
           stateName: f.stateName ?? "",
           price: latestQuote.price,
@@ -219,11 +247,7 @@ async function sendNewsBulletins() {
 
   // Only news scraped since the previous bulletin (fallback: last 24 hours).
   // publishedAt is date-only, so filter by createdAt to avoid resending.
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const since = previousSentAt ? new Date(previousSentAt) : yesterday;
-  // createdAt uses SQLite datetime('now') format: "YYYY-MM-DD HH:MM:SS" (UTC)
-  const sinceSql = since.toISOString().slice(0, 19).replace("T", " ");
+  const sinceSql = sqlDateSince(previousSentAt);
 
   const articles = await db
     .select({
@@ -427,18 +451,6 @@ async function processExpiredSubscriptions() {
       });
     }
   }
-
-  // Also mark expired subscriptions that haven't been updated
-  await db
-    .update(subscriptions)
-    .set({ status: "expired", updatedAt: new Date().toISOString() })
-    .where(
-      and(
-        eq(subscriptions.status, "active"),
-        eq(subscriptions.grantedByAdmin, 0),
-        sql`datetime(${subscriptions.currentPeriodEnd}) < datetime('now')`,
-      ),
-    );
 }
 
 async function processFailedPayments() {
@@ -510,6 +522,8 @@ async function main() {
   console.log(`Started at ${new Date().toISOString()}`);
 
   try {
+    // Antes dos envios: quem venceu não recebe mais boletins
+    await expireOverdueSubscriptions(db);
     await sendQuoteBulletins();
     await sendNewsBulletins();
     await processExpiringSubscriptions();

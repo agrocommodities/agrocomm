@@ -12,6 +12,7 @@ import {
   states,
   users,
 } from "@/db/schema";
+import { isWhatsAppBulletinsEnabled } from "@/lib/app-settings";
 import { getSession } from "@/lib/auth";
 
 export interface PlanRow {
@@ -239,6 +240,15 @@ export async function toggleQuoteSubscription(
   }
 
   if (channel === "whatsapp") {
+    if (!(await isWhatsAppBulletinsEnabled())) {
+      return {
+        subscribed: false,
+        notifyEmail: false,
+        notifyWhatsapp: false,
+        error: "Os boletins por WhatsApp estão desativados no momento.",
+      };
+    }
+
     const [user] = await db
       .select({ phoneVerifiedAt: users.phoneVerifiedAt })
       .from(users)

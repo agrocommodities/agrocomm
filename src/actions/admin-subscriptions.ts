@@ -9,20 +9,32 @@ import {
   users,
   payments,
 } from "@/db/schema";
-import { getSession, getUserPermissions } from "@/lib/auth";
+import { getSession, getUserPermissions, isSuperAdmin } from "@/lib/auth";
+import { logAction } from "@/lib/moderation";
+import { expireOverdueSubscriptions } from "@/lib/subscription-expiry";
 
 async function requireAdminSubscriptions() {
   const session = await getSession();
   if (!session) throw new Error("Não autenticado");
   const perms = await getUserPermissions(session.userId);
-  if (
-    !perms.has("admin.subscriptions") &&
-    session.email !== "agrocomm@agrocomm.com.br"
-  ) {
+  // O super admin sempre tem todas as permissões
+  if (!perms.has("admin.subscriptions")) {
     throw new Error("Sem permissão");
   }
   return session;
 }
+
+/** Conceder, trocar e retirar planos é exclusivo do super admin. */
+async function getSuperAdminSession() {
+  const session = await getSession();
+  if (!session || !(await isSuperAdmin(session.userId))) return null;
+  return session;
+}
+
+const SUPER_ADMIN_ONLY = {
+  success: false,
+  error: "Apenas o Super Admin pode conceder, alterar ou retirar planos",
+};
 
 // ── List all subscriptions ──────────────────────────────────────────────────
 
@@ -43,6 +55,7 @@ export interface AdminSubscriptionRow {
 
 export async function getAdminSubscriptions(): Promise<AdminSubscriptionRow[]> {
   await requireAdminSubscriptions();
+  await expireOverdueSubscriptions(db);
 
   return db
     .select({
@@ -68,103 +81,153 @@ export async function getAdminSubscriptions(): Promise<AdminSubscriptionRow[]> {
     .orderBy(desc(subscriptions.createdAt));
 }
 
-// ── Admin grant plan ────────────────────────────────────────────────────────
+// ── Conceder / alterar / retirar ────────────────────────────────────────────
 
+type ActionResult = { success: boolean; error?: string };
+
+/**
+ * Converte "YYYY-MM-DD" no fim desse dia em Brasília, para o plano valer
+ * durante todo o último dia. Retorna null se a data for inválida.
+ */
+function endOfDayIso(date: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const end = new Date(`${date}T23:59:59-03:00`);
+  return Number.isNaN(end.getTime()) ? null : end.toISOString();
+}
+
+/**
+ * Concede um plano a um usuário (inclusive a si mesmo) ou substitui o atual.
+ * until: "YYYY-MM-DD" ou null para vitalício.
+ */
 export async function adminGrantPlan(
   userId: number,
   planSlug: string,
   until: string | null,
-): Promise<{ success: boolean; error?: string }> {
-  const session = await requireAdminSubscriptions();
+): Promise<ActionResult> {
+  const session = await getSuperAdminSession();
+  if (!session) return SUPER_ADMIN_ONLY;
 
-  const [plan] = await db
-    .select()
-    .from(subscriptionPlans)
-    .where(eq(subscriptionPlans.slug, planSlug))
-    .limit(1);
+  let grantedUntil: string | null = null;
+  if (until !== null) {
+    grantedUntil = endOfDayIso(until);
+    if (!grantedUntil) return { success: false, error: "Data inválida" };
+    if (new Date(grantedUntil) < new Date()) {
+      return { success: false, error: "A data de vencimento já passou" };
+    }
+  }
 
+  const [[user], [plan]] = await Promise.all([
+    db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1),
+    db
+      .select({ id: subscriptionPlans.id })
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.slug, planSlug))
+      .limit(1),
+  ]);
+
+  if (!user) return { success: false, error: "Usuário não encontrado" };
   if (!plan) return { success: false, error: "Plano não encontrado" };
 
-  // Check if user already has a subscription
+  // Mesma ordem de getUserSubscription: a mais recente é a que vale
   const [existing] = await db
-    .select()
+    .select({ id: subscriptions.id })
     .from(subscriptions)
     .where(eq(subscriptions.userId, userId))
+    .orderBy(desc(subscriptions.createdAt))
     .limit(1);
 
   const now = new Date().toISOString();
+  const grant = {
+    planId: plan.id,
+    status: "active",
+    grantedByAdmin: 1,
+    grantedBy: session.userId,
+    grantedUntil,
+    currentPeriodStart: now,
+    currentPeriodEnd: grantedUntil,
+    cancelledAt: null,
+    updatedAt: now,
+  };
 
   if (existing) {
     await db
       .update(subscriptions)
-      .set({
-        planId: plan.id,
-        status: "active",
-        grantedByAdmin: 1,
-        grantedBy: session.userId,
-        grantedUntil: until,
-        currentPeriodStart: now,
-        currentPeriodEnd: until,
-        cancelledAt: null,
-        updatedAt: now,
-      })
+      .set(grant)
       .where(eq(subscriptions.id, existing.id));
   } else {
-    await db.insert(subscriptions).values({
-      userId,
-      planId: plan.id,
-      status: "active",
-      period: "monthly",
-      grantedByAdmin: 1,
-      grantedBy: session.userId,
-      grantedUntil: until,
-      currentPeriodStart: now,
-      currentPeriodEnd: until,
-    });
+    await db.insert(subscriptions).values({ userId, ...grant });
   }
+
+  await logAction("subscription_granted", {
+    userId: session.userId,
+    target: `user:${userId}`,
+    details: JSON.stringify({ plan: planSlug, until: until ?? "vitalício" }),
+  });
 
   return { success: true };
 }
 
-// ── Admin change plan ───────────────────────────────────────────────────────
-
+/** Troca o plano mantendo status e vencimento. */
 export async function adminChangePlan(
   subscriptionId: number,
   newPlanSlug: string,
-): Promise<{ success: boolean; error?: string }> {
-  await requireAdminSubscriptions();
+): Promise<ActionResult> {
+  const session = await getSuperAdminSession();
+  if (!session) return SUPER_ADMIN_ONLY;
 
   const [plan] = await db
-    .select()
+    .select({ id: subscriptionPlans.id })
     .from(subscriptionPlans)
     .where(eq(subscriptionPlans.slug, newPlanSlug))
     .limit(1);
 
   if (!plan) return { success: false, error: "Plano não encontrado" };
 
-  await db
+  const [updated] = await db
     .update(subscriptions)
     .set({ planId: plan.id, updatedAt: new Date().toISOString() })
-    .where(eq(subscriptions.id, subscriptionId));
+    .where(eq(subscriptions.id, subscriptionId))
+    .returning({ userId: subscriptions.userId });
+
+  if (!updated) return { success: false, error: "Assinatura não encontrada" };
+
+  await logAction("subscription_plan_changed", {
+    userId: session.userId,
+    target: `user:${updated.userId}`,
+    details: JSON.stringify({ plan: newPlanSlug }),
+  });
 
   return { success: true };
 }
 
-// ── Admin cancel subscription ───────────────────────────────────────────────
+/** Retira o acesso de um usuário (inclusive o próprio) imediatamente. */
+export async function adminRevokeSubscription(
+  userId: number,
+): Promise<ActionResult> {
+  const session = await getSuperAdminSession();
+  if (!session) return SUPER_ADMIN_ONLY;
 
-export async function adminCancelSubscription(
-  subscriptionId: number,
-): Promise<{ success: boolean }> {
-  await requireAdminSubscriptions();
-
-  await db
+  const now = new Date().toISOString();
+  const revoked = await db
     .update(subscriptions)
-    .set({
-      status: "cancelled",
-      cancelledAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(subscriptions.id, subscriptionId));
+    .set({ status: "cancelled", cancelledAt: now, updatedAt: now })
+    .where(
+      and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")),
+    )
+    .returning({ id: subscriptions.id });
+
+  if (revoked.length === 0) {
+    return { success: false, error: "O usuário não tem assinatura ativa" };
+  }
+
+  await logAction("subscription_revoked", {
+    userId: session.userId,
+    target: `user:${userId}`,
+  });
 
   return { success: true };
 }
@@ -235,11 +298,22 @@ export async function updateAlertSettingAction(
 
 export async function getSubscriptionStats() {
   await requireAdminSubscriptions();
+  await expireOverdueSubscriptions(db);
 
   const [totalActive] = await db
     .select({ count: sql<number>`count(*)` })
     .from(subscriptions)
     .where(eq(subscriptions.status, "active"));
+
+  const [granted] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.status, "active"),
+        eq(subscriptions.grantedByAdmin, 1),
+      ),
+    );
 
   const [totalRevenue] = await db
     .select({ total: sql<number>`coalesce(sum(${payments.amount}), 0)` })
@@ -258,6 +332,7 @@ export async function getSubscriptionStats() {
 
   return {
     activeSubscriptions: totalActive?.count ?? 0,
+    grantedSubscriptions: granted?.count ?? 0,
     totalRevenue: totalRevenue?.total ?? 0,
     newThisMonth: thisMonth?.count ?? 0,
   };
@@ -266,7 +341,7 @@ export async function getSubscriptionStats() {
 // ── Get all users for admin grant ───────────────────────────────────────────
 
 export async function getAdminUsersForGrant() {
-  await requireAdminSubscriptions();
+  if (!(await getSuperAdminSession())) return [];
 
   return db
     .select({

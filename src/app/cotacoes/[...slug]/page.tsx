@@ -66,12 +66,13 @@ export async function generateMetadata({
     }
   }
 
+  const seoName = meta.seoName ?? meta.label.toLowerCase();
   const title = place
     ? `Cotação ${meta.label} em ${place}`
     : `Cotação ${meta.label} hoje`;
   const description = place
-    ? `Preço do ${meta.label.toLowerCase()} hoje em ${place}: cotação atualizada, variação diária e histórico de preços.`
-    : `Preço do ${meta.label.toLowerCase()} hoje por estado e cidade: cotações atualizadas, variação diária e histórico de preços.`;
+    ? `Preço do ${seoName} hoje em ${place}: cotação atualizada, variação diária e histórico de preços.`
+    : `Preço do ${seoName} hoje por estado e cidade: cotações atualizadas, variação diária e histórico de preços.`;
   const canonical = `${SITE_URL}${quotePath(
     produto,
     place ? estado : undefined,

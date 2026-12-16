@@ -30,6 +30,7 @@ import type {
 } from "@/actions/quotes";
 import {
   getQuoteProductsByCategory,
+  isAuctionProduct,
   quotePath,
   SITE_URL,
   type QuoteProductMeta,
@@ -112,6 +113,9 @@ export default function ProductQuotesView({
   historyDays = 0,
 }: Props) {
   const productSlug = product.slug;
+  const isAuction = isAuctionProduct(productSlug);
+  // Leilões são semanais ou mensais: 30 dias renderiam 1 ou 2 pontos
+  const chartRange = isAuction ? 180 : 30;
   const [isPending, startTransition] = useTransition();
   const [subscriptionStates, setSubscriptionStates] = useState<
     Record<string, boolean>
@@ -142,7 +146,7 @@ export default function ProductQuotesView({
 
   function loadHistory(cityId: number) {
     startTransition(async () => {
-      const h = await getCityHistoryByRange(productSlug, cityId, 30);
+      const h = await getCityHistoryByRange(productSlug, cityId, chartRange);
       setCityHistory(h);
     });
   }
@@ -278,12 +282,17 @@ export default function ProductQuotesView({
   }, [scopedRows]);
 
   const unit = todayQuotes[0]?.unit ?? "";
-  const quoteDate = todayQuotes[0]?.quoteDate ?? "";
-  const formattedQuoteDate = quoteDate ? formatQuoteDate(quoteDate) : null;
-
   const todayRow = selectedCityId
     ? todayQuotes.find((q) => q.cityId === selectedCityId)
     : undefined;
+  // Em leilões cada praça tem sua data; nos demais todas são iguais
+  const quoteDate =
+    todayRow?.quoteDate ??
+    scopedRows.reduce(
+      (latest, q) => (q.quoteDate > latest ? q.quoteDate : latest),
+      "",
+    );
+  const formattedQuoteDate = quoteDate ? formatQuoteDate(quoteDate) : null;
   // Uses the product's id so cities without a quote today can be followed too
   const productId = todayQuotes[0]?.productId;
   const currentSubscriptionKey =
@@ -379,10 +388,14 @@ export default function ProductQuotesView({
                 {formattedQuoteDate && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1 text-xs text-amber-100">
                     <CalendarDays className="w-3.5 h-3.5" />
-                    Cotação de {formattedQuoteDate}
+                    {isAuction ? "Último leilão em" : "Cotação de"}{" "}
+                    {formattedQuoteDate}
                   </span>
                 )}
               </div>
+              {product.note && (
+                <p className="mt-2 text-xs text-white/50">{product.note}</p>
+              )}
             </div>
 
             {siblingProducts.length > 1 && (
@@ -595,7 +608,7 @@ export default function ProductQuotesView({
                         {todayRow.variation >= 0 ? "+" : ""}
                         {todayRow.variation.toFixed(2)}%
                         <span className="text-[10px] opacity-60 ml-1">
-                          hoje
+                          {isAuction ? "vs. leilão anterior" : "hoje"}
                         </span>
                       </div>
                     )}
@@ -614,7 +627,11 @@ export default function ProductQuotesView({
               </section>
             ) : (
               <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-6 flex flex-col items-center gap-3 text-center text-sm text-white/40">
-                <p>Sem cotação disponível hoje para esta cidade.</p>
+                <p>
+                  {isAuction
+                    ? "Sem leilão recente com médias publicadas nesta cidade."
+                    : "Sem cotação disponível hoje para esta cidade."}
+                </p>
                 {notificationControl}
               </div>
             )}
@@ -636,7 +653,7 @@ export default function ProductQuotesView({
                   productSlug={productSlug}
                   cityId={selectedCityId}
                   showRangeSelector
-                  initialRange={30}
+                  initialRange={chartRange}
                 />
               )}
             </section>
@@ -649,12 +666,15 @@ export default function ProductQuotesView({
         rows={scopedRows}
         productSlug={productSlug}
         hideState={!!selectedState}
+        showDate={isAuction}
         selectedCityId={selectedCityId}
         onSelectRow={handleRowSelect}
         title={
-          stateInfo
-            ? `Cotações de hoje — ${stateInfo.name}`
-            : "Cotações de hoje por praça"
+          isAuction
+            ? `Últimos leilões${stateInfo ? ` — ${stateInfo.name}` : " por praça"}`
+            : stateInfo
+              ? `Cotações de hoje — ${stateInfo.name}`
+              : "Cotações de hoje por praça"
         }
         subtitle={`${scopedRows.length} ${scopedRows.length === 1 ? "praça" : "praças"} · clique em uma cidade para ver o gráfico`}
         headerAction={

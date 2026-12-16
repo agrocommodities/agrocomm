@@ -75,6 +75,12 @@ const PRODUCTS = [
     category: "pecuaria",
     unit: "R$/arroba (@)",
   },
+  {
+    slug: "leiloes-gado",
+    name: "Leilões de Gado",
+    category: "pecuaria",
+    unit: "R$/kg vivo (bezerro)",
+  },
   { slug: "soja", name: "Soja", category: "graos", unit: "R$/saca 60kg" },
   { slug: "milho", name: "Milho", category: "graos", unit: "R$/saca 60kg" },
   { slug: "feijao", name: "Feijão", category: "graos", unit: "R$/saca 60kg" },
@@ -112,6 +118,49 @@ const SOURCES = [
     url: "https://www.agrolink.com.br/cotacoes/",
     priority: 3,
     active: 1, // grãos (soja, milho, feijão) — páginas /cotacoes/<produto>/<uf>
+  },
+  // Leilões de gado — ver src/lib/auction-scrapers.ts
+  {
+    slug: "correadacosta",
+    name: "Correa da Costa Leilões Rurais",
+    url: "https://correadacosta.com.br/resultados",
+    priority: 4,
+    active: 1, // Campo Grande/MS
+  },
+  {
+    slug: "lnleiloes",
+    name: "LN Leilões Rurais",
+    url: "https://lnleiloes.com.br/resultados",
+    priority: 5,
+    active: 1, // Aquidauana/MS
+  },
+  {
+    slug: "leiloboi",
+    name: "Leiloboi Leilões Rurais",
+    url: "https://leiloboi.com.br/resultados",
+    priority: 6,
+    active: 1, // recintos do interior de MS
+  },
+  {
+    slug: "leilosul",
+    name: "Leilosul",
+    url: "https://leilosul.com.br/resultados-leilosul",
+    priority: 7,
+    active: 1, // Presidente Venceslau/SP, Bataguassu/MS e Bonito/MS
+  },
+  {
+    slug: "pamparemates",
+    name: "Pampa Remates",
+    url: "https://pamparemates.com.br/resultados",
+    priority: 8,
+    active: 1, // interior do PR e de SC
+  },
+  {
+    slug: "gralhaazul",
+    name: "Gralha Azul Leilões",
+    url: "https://gralhaazulleiloes.com.br/results",
+    priority: 9,
+    active: 1, // centro-sul do PR
   },
 ];
 

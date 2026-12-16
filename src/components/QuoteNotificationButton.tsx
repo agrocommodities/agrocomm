@@ -51,6 +51,7 @@ export default function QuoteNotificationButton({
   const [canReceiveEmails, setCanReceiveEmails] =
     useState(initialHasActivePlan);
   const [hasVerifiedPhone, setHasVerifiedPhone] = useState(false);
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{
@@ -76,6 +77,7 @@ export default function QuoteNotificationButton({
       setHasSession(status.hasSession);
       setCanReceiveEmails(status.canReceiveEmails);
       setHasVerifiedPhone(status.hasVerifiedPhone);
+      setWhatsappEnabled(status.whatsappEnabled);
       setSubscribed(status.subscribed);
       setNotifyEmail(status.notifyEmail);
       setNotifyWhatsapp(status.notifyWhatsapp);
@@ -189,6 +191,12 @@ export default function QuoteNotificationButton({
           return;
         }
 
+        if (result.error.includes("WhatsApp")) {
+          setWhatsappEnabled(false);
+          setFeedback({ message: result.error, type: "error" });
+          return;
+        }
+
         setFeedback({
           message: "Não foi possível alterar as notificações.",
           type: "error",
@@ -279,28 +287,32 @@ export default function QuoteNotificationButton({
                 </span>
                 {notifyEmail && <Check className="w-4 h-4 text-green-400" />}
               </button>
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  handleChannelClick("whatsapp");
-                }}
-                disabled={isPending}
-                className="flex items-center justify-between gap-3 w-full px-4 py-2.5 text-sm hover:bg-white/10 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <MessageCircle className="w-4 h-4" />
-                  <span className="flex flex-col items-start">
-                    WhatsApp
-                    {!hasVerifiedPhone && (
-                      <span className="text-xs text-white/40">
-                        Verifique seu telefone em Ajustes
-                      </span>
-                    )}
+              {whatsappEnabled && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleChannelClick("whatsapp");
+                  }}
+                  disabled={isPending}
+                  className="flex items-center justify-between gap-3 w-full px-4 py-2.5 text-sm hover:bg-white/10 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <MessageCircle className="w-4 h-4" />
+                    <span className="flex flex-col items-start">
+                      WhatsApp
+                      {!hasVerifiedPhone && (
+                        <span className="text-xs text-white/40">
+                          Verifique seu telefone em Ajustes
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-                {notifyWhatsapp && <Check className="w-4 h-4 text-green-400" />}
-              </button>
+                  {notifyWhatsapp && (
+                    <Check className="w-4 h-4 text-green-400" />
+                  )}
+                </button>
+              )}
             </div>
           </div>,
           document.body,

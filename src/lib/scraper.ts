@@ -18,6 +18,7 @@ import {
   exchangeRates,
 } from "@/db/schema";
 import { isGovBrUrl, parseGovBrNews } from "@/lib/govbr-news";
+import { AUCTION_SCRAPERS } from "@/lib/auction-scrapers";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -762,6 +763,11 @@ const SCRAPERS: Record<string, () => Promise<RawQuote[]>> = {
   agrolink: scrapeAgrolink,
 };
 
+function getScraper(slug: string): (() => Promise<RawQuote[]>) | undefined {
+  const auctionScraper = AUCTION_SCRAPERS[slug];
+  return auctionScraper ? () => auctionScraper(fetchHtml) : SCRAPERS[slug];
+}
+
 // Fontes como Scot Consultoria não expõem variação na página — calcula
 // comparando com a cotação anterior mais recente do mesmo produto/cidade.
 async function computeVariationFallback(
@@ -1034,7 +1040,7 @@ export async function runFullScrape(options?: {
     .orderBy(sources.priority);
 
   for (const source of allSources) {
-    const scraper = SCRAPERS[source.slug];
+    const scraper = getScraper(source.slug);
     if (!scraper) continue;
 
     try {

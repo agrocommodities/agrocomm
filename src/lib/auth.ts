@@ -47,6 +47,19 @@ export async function getSession(): Promise<SessionPayload | null> {
 
 export const SUPER_ADMIN_EMAIL = "agrocomm@agrocomm.com.br";
 
+/**
+ * O super admin é a conta SUPER_ADMIN_EMAIL, não o cargo "super-admin", que
+ * qualquer admin pode atribuir. Confere no banco, não no token da sessão.
+ */
+export async function isSuperAdmin(userId: number): Promise<boolean> {
+  const [user] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return user?.email === SUPER_ADMIN_EMAIL;
+}
+
 export async function getUserPermissions(userId: number): Promise<Set<string>> {
   const [user] = await db
     .select({ roleId: users.roleId, email: users.email })

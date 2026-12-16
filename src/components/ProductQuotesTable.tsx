@@ -32,6 +32,8 @@ interface Props {
   subtitle?: string;
   /** Hides the state column (e.g. when the table is already scoped to one state) */
   hideState?: boolean;
+  /** Shows each row's date under the city (products without daily quotes) */
+  showDate?: boolean;
   /** Highlights the row of the currently selected city */
   selectedCityId?: number;
   /** When provided, clicking a row selects the city in place instead of navigating */
@@ -46,6 +48,7 @@ export default function ProductQuotesTable({
   title = "Cotações de hoje por praça",
   subtitle,
   hideState = false,
+  showDate = false,
   selectedCityId,
   onSelectRow,
   headerAction,
@@ -147,7 +150,7 @@ export default function ProductQuotesTable({
                   colSpan={headers.length}
                   className="text-center py-10 text-white/30"
                 >
-                  Sem cotações para hoje
+                  {showDate ? "Sem leilões recentes" : "Sem cotações para hoje"}
                 </td>
               </tr>
             ) : (
@@ -197,6 +200,11 @@ export default function ProductQuotesTable({
                         className={`${linkClass} ${isSelected ? "text-green-300 font-medium" : "text-white/80"}`}
                       >
                         {row.city}
+                        {showDate && (
+                          <span className="block text-[11px] font-normal text-white/40">
+                            {row.quoteDate.split("-").reverse().join("/")}
+                          </span>
+                        )}
                       </Link>
                     </td>
                     <td className="text-right font-semibold tabular-nums whitespace-nowrap">

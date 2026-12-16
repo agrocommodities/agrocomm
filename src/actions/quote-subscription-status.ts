@@ -3,6 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { userQuoteSubscriptions, users } from "@/db/schema";
+import { isWhatsAppBulletinsEnabled } from "@/lib/app-settings";
 import { getSession } from "@/lib/auth";
 import { getUserSubscription } from "@/actions/subscriptions";
 
@@ -10,6 +11,7 @@ export type QuoteSubscriptionStatus = {
   hasSession: boolean;
   canReceiveEmails: boolean;
   hasVerifiedPhone: boolean;
+  whatsappEnabled: boolean;
   subscribed: boolean;
   notifyEmail: boolean;
   notifyWhatsapp: boolean;
@@ -26,6 +28,7 @@ export async function getQuoteSubscriptionStatus(
       hasSession: false,
       canReceiveEmails: false,
       hasVerifiedPhone: false,
+      whatsappEnabled: false,
       subscribed: false,
       notifyEmail: false,
       notifyWhatsapp: false,
@@ -65,6 +68,7 @@ export async function getQuoteSubscriptionStatus(
     hasSession: true,
     canReceiveEmails,
     hasVerifiedPhone: Boolean(user?.phoneVerifiedAt),
+    whatsappEnabled: await isWhatsAppBulletinsEnabled(),
     subscribed: Boolean(existing),
     notifyEmail: existing?.notifyEmail === 1,
     notifyWhatsapp: existing?.notifyWhatsapp === 1,

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Breadcrumb from "@/components/Breadcrumb";
 import { getQuotesByCategory } from "@/actions/quotes";
+import { isAuctionProduct } from "@/lib/quote-products";
 import SistemasProdutivosCalculatorV3 from "./SistemasProdutivosCalculatorV3";
 
 export const revalidate = 300;
@@ -16,7 +17,11 @@ export const metadata: Metadata = {
 
 export default async function CalculadoraPecuariaPage() {
   const livestockQuotes = await getQuotesByCategory("pecuaria");
-  const quotes = livestockQuotes.map((quote) => ({
+  // A calculadora trabalha em R$/@; leilões são cotados em R$/kg vivo
+  const arrobaQuotes = livestockQuotes.filter(
+    (quote) => !isAuctionProduct(quote.productSlug),
+  );
+  const quotes = arrobaQuotes.map((quote) => ({
     label: quote.productName,
     productSlug: quote.productSlug,
     city: quote.city,

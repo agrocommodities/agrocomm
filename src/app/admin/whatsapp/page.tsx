@@ -3,17 +3,19 @@ import {
   getWhatsAppLogs,
   getAllProducts,
   getWhatsAppStats,
+  getWhatsAppBulletinsEnabled,
 } from "@/actions/whatsapp";
 import WhatsAppManager from "./WhatsAppManager";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminWhatsAppPage() {
-  const [subscribers, logs, allProducts, stats] = await Promise.all([
+  const [subscribers, logs, allProducts, stats, enabled] = await Promise.all([
     getWhatsAppSubscribers(),
     getWhatsAppLogs(),
     getAllProducts(),
     getWhatsAppStats(),
+    getWhatsAppBulletinsEnabled(),
   ]);
 
   return (
@@ -30,6 +32,7 @@ export default async function AdminWhatsAppPage() {
         initialLogs={logs}
         allProducts={allProducts}
         stats={stats}
+        enabled={enabled}
       />
     </div>
   );

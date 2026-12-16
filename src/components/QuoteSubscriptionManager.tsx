@@ -8,11 +8,13 @@ import { removeQuoteSubscription } from "@/actions/subscriptions";
 interface QuoteSubscriptionManagerProps {
   subscriptions: QuoteSubscriptionItem[];
   hasActivePlan: boolean;
+  whatsappEnabled: boolean;
 }
 
 export default function QuoteSubscriptionManager({
   subscriptions,
   hasActivePlan,
+  whatsappEnabled,
 }: QuoteSubscriptionManagerProps) {
   const [items, setItems] = useState(subscriptions);
   const [isPending, startTransition] = useTransition();
@@ -86,7 +88,7 @@ export default function QuoteSubscriptionManager({
                   {item.notifyWhatsapp && (
                     <span className="inline-flex items-center gap-1 text-xs text-white/40">
                       <MessageCircle className="w-3 h-3" />
-                      WhatsApp
+                      {whatsappEnabled ? "WhatsApp" : "WhatsApp (pausado)"}
                     </span>
                   )}
                 </div>

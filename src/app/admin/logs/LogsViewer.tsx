@@ -54,6 +54,26 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
     label: "Config. moderação",
     color: "text-purple-400",
   },
+  subscription_granted: {
+    label: "Assinatura concedida",
+    color: "text-green-400",
+  },
+  subscription_revoked: {
+    label: "Assinatura retirada",
+    color: "text-red-400",
+  },
+  subscription_plan_changed: {
+    label: "Plano alterado",
+    color: "text-yellow-400",
+  },
+  whatsapp_bulletins_enabled: {
+    label: "WhatsApp ativado",
+    color: "text-green-400",
+  },
+  whatsapp_bulletins_disabled: {
+    label: "WhatsApp desativado",
+    color: "text-red-400",
+  },
   register: { label: "Cadastro", color: "text-blue-400" },
   logout: { label: "Logout", color: "text-white/50" },
 };
@@ -72,6 +92,11 @@ const ACTION_FILTER = [
   { value: "comment_deleted", label: "Comentário excluído" },
   { value: "category_created", label: "Categoria criada" },
   { value: "moderation_setting_updated", label: "Config. moderação" },
+  { value: "subscription_granted", label: "Assinatura concedida" },
+  { value: "subscription_revoked", label: "Assinatura retirada" },
+  { value: "subscription_plan_changed", label: "Plano alterado" },
+  { value: "whatsapp_bulletins_enabled", label: "WhatsApp ativado" },
+  { value: "whatsapp_bulletins_disabled", label: "WhatsApp desativado" },
 ];
 
 const inputClass =

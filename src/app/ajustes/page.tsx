@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
+import { isWhatsAppBulletinsEnabled } from "@/lib/app-settings";
 import { getSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
 import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
 import { db } from "@/db";
@@ -42,13 +43,19 @@ export default async function AjustesPage() {
 
   const roleId = user?.roleId ?? null;
 
-  const [subscription, quoteSubscriptions, assignableRoles, lockedRole] =
-    await Promise.all([
-      getUserSubscription(),
-      getUserQuoteSubscriptions(),
-      getSelfAssignableRoles(),
-      getLockedRoleName(roleId),
-    ]);
+  const [
+    subscription,
+    quoteSubscriptions,
+    assignableRoles,
+    lockedRole,
+    whatsappEnabled,
+  ] = await Promise.all([
+    getUserSubscription(),
+    getUserQuoteSubscriptions(),
+    getSelfAssignableRoles(),
+    getLockedRoleName(roleId),
+    isWhatsAppBulletinsEnabled(),
+  ]);
 
   const lockedRoleName =
     lockedRole ?? (user?.email === SUPER_ADMIN_EMAIL ? "Super Admin" : null);
@@ -72,6 +79,7 @@ export default async function AjustesPage() {
           <QuoteSubscriptionManager
             subscriptions={quoteSubscriptions}
             hasActivePlan={hasActivePlan}
+            whatsappEnabled={whatsappEnabled}
           />
         </aside>
 

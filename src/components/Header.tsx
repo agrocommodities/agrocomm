@@ -20,7 +20,8 @@ export default async function Header() {
     session ? getTotalUnread() : Promise.resolve(0),
   ]);
 
-  const planSlug = subscription?.planSlug;
+  const planSlug =
+    subscription?.status === "active" ? subscription.planSlug : undefined;
   const showSubscribeLink = planSlug !== "ouro";
   const subscribeLinkLabel =
     planSlug === "bronze" || planSlug === "prata" ? "Upgrade" : "Assine";

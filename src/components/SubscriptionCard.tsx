@@ -74,7 +74,11 @@ export default function SubscriptionCard({
         </div>
       </div>
 
-      {subscription.grantedByAdmin ? (
+      {subscription.grantedByAdmin && subscription.status === "cancelled" ? (
+        <p className="text-sm text-white/50 mb-4">
+          Este plano foi retirado pela equipe AgroComm.
+        </p>
+      ) : subscription.grantedByAdmin ? (
         <p className="text-sm text-white/50 mb-4 flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-yellow-400" />
           {subscription.grantedUntil

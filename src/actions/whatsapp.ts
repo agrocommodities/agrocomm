@@ -16,6 +16,12 @@ import {
 } from "@/db/schema";
 import { eq, desc, and, inArray, isNull, sql, count } from "drizzle-orm";
 import { getSession, getUserPermissions } from "@/lib/auth";
+import {
+  isWhatsAppBulletinsEnabled,
+  setWhatsAppBulletinsEnabled,
+} from "@/lib/app-settings";
+import { logAction } from "@/lib/moderation";
+import { expireOverdueSubscriptions } from "@/lib/subscription-expiry";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import {
@@ -155,6 +161,25 @@ export async function getWhatsAppStats() {
     todaySent: todaySent.count,
     todayErrors: todayErrors.count,
   };
+}
+
+// ── Liga/desliga geral ────────────────────────────────────────────────────────
+
+export async function getWhatsAppBulletinsEnabled(): Promise<boolean> {
+  await requireAdmin();
+  return isWhatsAppBulletinsEnabled();
+}
+
+export async function setWhatsAppBulletinsEnabledAction(enabled: boolean) {
+  const session = await requireAdmin();
+  if (typeof enabled !== "boolean") return { success: false };
+
+  await setWhatsAppBulletinsEnabled(enabled);
+  await logAction(
+    enabled ? "whatsapp_bulletins_enabled" : "whatsapp_bulletins_disabled",
+    { userId: session.userId },
+  );
+  return { success: true };
 }
 
 // ── Mutations ─────────────────────────────────────────────────────────────────
@@ -486,6 +511,10 @@ export async function sendDailyQuotes() {
 export async function sendManualSubscribersQuotes() {
   await requireAdmin();
 
+  if (!(await isWhatsAppBulletinsEnabled())) {
+    return { total: 0, started: false };
+  }
+
   const activeSubs = await db
     .select()
     .from(whatsappSubscribers)
@@ -493,6 +522,9 @@ export async function sendManualSubscribersQuotes() {
 
   after(async () => {
     for (const sub of activeSubs) {
+      // Desligar no painel interrompe também um envio já em andamento
+      if (!(await isWhatsAppBulletinsEnabled())) break;
+
       const subProducts = await db
         .select({ productId: whatsappSubscriberProducts.productId })
         .from(whatsappSubscriberProducts)
@@ -515,6 +547,20 @@ export async function sendManualSubscribersQuotes() {
  * Versão interna sem auth guard (para uso na API route com secret).
  */
 export async function sendDailyQuotesInternal() {
+  if (!(await isWhatsAppBulletinsEnabled())) {
+    console.log("WhatsApp cotações: desativado no painel, nada enviado");
+    return {
+      disabled: true,
+      total: 0,
+      success: 0,
+      skipped: 0,
+      errors: 0,
+      details: [],
+    };
+  }
+
+  await expireOverdueSubscriptions(db);
+
   const rawActiveUsers = await db
     .select({
       userId: users.id,
@@ -557,6 +603,9 @@ export async function sendDailyQuotesInternal() {
   }> = [];
 
   for (const user of activeUsers) {
+    // Desligar no painel interrompe também um envio já em andamento
+    if (!(await isWhatsAppBulletinsEnabled())) break;
+
     const result = await sendQuotesToUser(user);
 
     results.push({

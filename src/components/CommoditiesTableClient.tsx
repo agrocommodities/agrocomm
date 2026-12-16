@@ -15,7 +15,7 @@ import QuoteChart from "./QuoteChart";
 import QuoteNotificationButton from "./QuoteNotificationButton";
 import { getCityHistoryByRange } from "@/actions/quotes";
 import type { QuoteRow, HistoryPoint } from "@/actions/quotes";
-import { quotePath } from "@/lib/quote-products";
+import { isAuctionProduct, quotePath } from "@/lib/quote-products";
 
 interface Props {
   quotes: QuoteRow[];
@@ -148,10 +148,17 @@ export default function CommoditiesTableClient({
     return arr;
   }, [filtered, sortKey, sortDir]);
 
+  // Leilões são semanais ou mensais: 30 dias renderiam 1 ou 2 pontos
+  const chartRange = (slug: string) => (isAuctionProduct(slug) ? 180 : 30);
+
   function handleRowClick(row: QuoteRow) {
     setSelected(row);
     startTransition(async () => {
-      const data = await getCityHistoryByRange(row.productSlug, row.cityId, 30);
+      const data = await getCityHistoryByRange(
+        row.productSlug,
+        row.cityId,
+        chartRange(row.productSlug),
+      );
       setHistoryData(data);
     });
   }
@@ -276,6 +283,16 @@ export default function CommoditiesTableClient({
                     </td>
                     <td className="px-2 md:px-5 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                       R$ {row.price.toFixed(2)}
+                      {isAuctionProduct(row.productSlug) && (
+                        <span className="block text-[11px] font-normal text-white/40">
+                          por kg vivo ·{" "}
+                          {row.quoteDate
+                            .slice(5)
+                            .split("-")
+                            .reverse()
+                            .join("/")}
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 md:px-5 py-3 text-right whitespace-nowrap">
                       <VariationBadge value={row.variation} />
@@ -379,7 +396,7 @@ export default function CommoditiesTableClient({
                   productSlug={selected.productSlug}
                   cityId={selected.cityId}
                   showRangeSelector
-                  initialRange={30}
+                  initialRange={chartRange(selected.productSlug)}
                 />
               )}
             </div>
