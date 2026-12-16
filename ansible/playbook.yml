@@ -56,7 +56,7 @@
         corepack enable
         corepack prepare pnpm@latest --activate
       args:
-        creates: "/home/{{ app_user }}/.local/share/pnpm/pnpm"
+        creates: "/home/{{ app_user }}/.local/share/pnpm/bin/pnpm"
 
     # ── Diretório da aplicação ───────────────────────────────────────────
     - name: Criar diretório da aplicação

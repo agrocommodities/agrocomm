@@ -17,7 +17,7 @@
 
 set -Eeuo pipefail
 
-export PATH=$PATH:/home/nginx/.local/share/pnpm
+export PATH=$PATH:/home/nginx/.local/share/pnpm/bin
 
 NAME=agrocomm
 SERVICE=$NAME.service
