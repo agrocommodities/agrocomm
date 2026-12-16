@@ -11,6 +11,7 @@ import {
   Check,
 } from "lucide-react";
 import PaymentBrick from "@/components/PaymentBrick";
+import PaymentInReview from "@/components/PaymentInReview";
 import SubscriptionThankYou from "@/components/SubscriptionThankYou";
 import type { PlanRow } from "@/actions/subscriptions";
 import type { CheckoutPayer } from "@/lib/checkout-payer";
@@ -29,6 +30,9 @@ type PaymentResult = {
   pixQrCodeBase64?: string | null;
   boletoUrl?: string | null;
 };
+
+/** Status do Mercado Pago para cartão ainda sem decisão */
+const IN_REVIEW_STATUSES = ["in_process", "authorized"];
 
 export default function CheckoutClient({
   plan,
@@ -63,9 +67,12 @@ export default function CheckoutClient({
     }
   }
 
-  // Poll for Pix/boleto payment approval
+  // Poll until the Pix/boleto is paid or the card review ends
   useEffect(() => {
-    if (result?.status !== "pending" || !result.paymentId) return;
+    if (!result?.paymentId) return;
+    const isAwaiting =
+      result.status === "pending" || IN_REVIEW_STATUSES.includes(result.status);
+    if (!isAwaiting) return;
 
     pollingRef.current = setInterval(async () => {
       try {
@@ -91,6 +98,10 @@ export default function CheckoutClient({
   if (result) {
     if (result.status === "approved") {
       return <SubscriptionThankYou planName={plan.name} />;
+    }
+
+    if (IN_REVIEW_STATUSES.includes(result.status)) {
+      return <PaymentInReview planName={plan.name} />;
     }
 
     if (result.status === "pending") {
