@@ -3,13 +3,14 @@ import {
   Beef,
   Wheat,
   Newspaper,
-  HelpCircle,
-  Info,
-  MessageSquare,
   BarChart3,
   ShoppingBag,
   Briefcase,
   Sparkles,
+  Instagram,
+  Facebook,
+  Youtube,
+  Linkedin,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TIP_COMMODITIES, type TipMarket } from "@/lib/tip-commodities";
@@ -89,8 +90,58 @@ export const navLinks: NavLink[] = [
   { name: "Vagas", href: "/vagas", icon: Briefcase },
 ];
 
-export const footerLinks = [
-  { name: "Ajuda", href: "/ajuda", icon: HelpCircle },
-  { name: "Sobre", href: "/sobre", icon: Info },
-  { name: "Suporte", href: "/suporte", icon: MessageSquare },
+export const siteSlogan = "Commodities agropecuárias";
+
+export interface FooterSection {
+  name: string;
+  links: { name: string; href: string }[];
+}
+
+export const footerSections: FooterSection[] = [
+  {
+    name: "Cotações",
+    links: [
+      ...quoteMenu.map(({ name, href }) => ({ name, href })),
+      {
+        name: "Calculadora pecuária",
+        href: "/ferramentas/calculadora-pecuaria",
+      },
+    ],
+  },
+  {
+    name: "Plataforma",
+    links: [
+      ...navLinks
+        .filter((l) => !l.megaMenu && l.href !== "/")
+        .map(({ name, href }) => ({ name, href })),
+      { name: "Planos", href: "/planos" },
+    ],
+  },
+  {
+    name: "Institucional",
+    links: [
+      { name: "Sobre", href: "/sobre" },
+      { name: "Ajuda", href: "/ajuda" },
+      { name: "Suporte", href: "/suporte" },
+    ],
+  },
+];
+
+export const legalLinks = [
+  { name: "Termos", href: "/termos" },
+  { name: "Privacidade", href: "/privacidade" },
+];
+
+export interface SocialLink {
+  name: string;
+  /** URL completa do perfil; vazio = o ícone não aparece no rodapé */
+  href: string;
+  icon: LucideIcon;
+}
+
+export const socialLinks: SocialLink[] = [
+  { name: "Instagram", href: "", icon: Instagram },
+  { name: "Facebook", href: "", icon: Facebook },
+  { name: "YouTube", href: "", icon: Youtube },
+  { name: "LinkedIn", href: "", icon: Linkedin },
 ];
