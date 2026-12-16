@@ -6,16 +6,32 @@ export interface QuoteProductMeta {
   emoji: string;
   category: QuoteCategorySlug;
   categoryLabel: string;
+  /** Frequência da cotação; padrão: diária */
+  cadence?: "leilao" | "semanal";
   /**
-   * Produtos sem cotação diária (leilões): cada praça exibe sua cotação mais
+   * Produtos sem cotação diária (leilões, leite): cada praça exibe sua cotação mais
    * recente dentro desta janela de dias, em vez de só as da última data.
    */
   latestPerCityDays?: number;
+  /** A fonte só publica a média do estado, gravada em STATE_AVERAGE_CITY */
+  stateAverage?: boolean;
+  /** Unidade curta exibida junto ao preço em tabelas com vários produtos */
+  priceUnit?: string;
   /** O que o preço representa, quando o nome do produto não deixa claro */
   note?: string;
   /** Nome usado em frases de SEO ("Preço do ..."); padrão: label */
   seoName?: string;
 }
+
+/**
+ * Toda cotação pertence a uma cidade; médias estaduais usam esta cidade
+ * fictícia, criada pelo scraper em cada UF. Não a ofereça em seletores de
+ * cidade (classificados, vagas).
+ */
+export const STATE_AVERAGE_CITY = {
+  name: "Média estadual",
+  slug: "media-estadual",
+};
 
 export const QUOTE_PRODUCTS: QuoteProductMeta[] = [
   {
@@ -38,9 +54,24 @@ export const QUOTE_PRODUCTS: QuoteProductMeta[] = [
     emoji: "🔨",
     category: "pecuaria",
     categoryLabel: "Pecuária",
+    cadence: "leilao",
     latestPerCityDays: 60,
+    priceUnit: "por kg vivo",
     note: "Preço médio do bezerro macho de corte até 12 meses, por kg vivo, no último leilão de cada praça",
     seoName: "bezerro em leilões de gado",
+  },
+  {
+    slug: "leite",
+    label: "Leite",
+    emoji: "🥛",
+    category: "pecuaria",
+    categoryLabel: "Pecuária",
+    cadence: "semanal",
+    latestPerCityDays: 45,
+    stateAverage: true,
+    priceUnit: "por litro",
+    note: "Preço médio semanal do leite cru pago ao produtor, por litro, em cada estado. Fonte: Conab",
+    seoName: "leite ao produtor",
   },
   {
     slug: "soja",
@@ -75,8 +106,8 @@ export function getQuoteProductsByCategory(
   return QUOTE_PRODUCTS.filter((p) => p.category === category);
 }
 
-/** Cotado por evento (leilão), não diariamente */
-export function isAuctionProduct(slug: string): boolean {
+/** Sem cotação diária: leilões e pesquisas semanais */
+export function isPeriodicProduct(slug: string): boolean {
   return getQuoteProduct(slug)?.latestPerCityDays !== undefined;
 }
 

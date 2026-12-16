@@ -11,7 +11,7 @@ scraper ──enfileira──▶ ai_tip_jobs ──▶ worker no servidor ──
                         /dicas ◀──só lê── ai_tips
 ```
 
-1. Ao fim de cada coleta, o scraper enfileira as 17 commodities (6 do mercado físico e 11 de Chicago).
+1. Ao fim de cada coleta, o scraper enfileira as 18 commodities (7 do mercado físico e 11 de Chicago).
 2. O worker, dentro de `src/server.ts`, processa um job por vez. Só há chamada à Groq se ainda não existe dica do dia ou se entrou cotação mais nova que a analisada.
 3. A resposta é validada e gravada em `ai_tips`, uma linha por commodity por dia.
 4. A página só lê o banco. **Nenhum acesso de cliente gera chamada à Groq**, seja um ou dez mil ao mesmo tempo.

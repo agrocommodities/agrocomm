@@ -58,7 +58,7 @@ export async function generateMetadata({
     const state = states.find((s) => s.code === estado);
     if (state) {
       place = state.name;
-      if (cidade) {
+      if (cidade && !meta.stateAverage) {
         const cities = await getCitiesForProduct(produto, estado);
         const city = cities.find((c) => c.slug === cidade);
         if (city) place = `${city.name}/${estado}`;
@@ -70,13 +70,16 @@ export async function generateMetadata({
   const title = place
     ? `Cotação ${meta.label} em ${place}`
     : `Cotação ${meta.label} hoje`;
+  const variation =
+    meta.cadence === "semanal" ? "variação semanal" : "variação diária";
+  const scope = meta.stateAverage ? "por estado" : "por estado e cidade";
   const description = place
-    ? `Preço do ${seoName} hoje em ${place}: cotação atualizada, variação diária e histórico de preços.`
-    : `Preço do ${seoName} hoje por estado e cidade: cotações atualizadas, variação diária e histórico de preços.`;
+    ? `Preço do ${seoName} hoje em ${place}: cotação atualizada, ${variation} e histórico de preços.`
+    : `Preço do ${seoName} hoje ${scope}: cotações atualizadas, ${variation} e histórico de preços.`;
   const canonical = `${SITE_URL}${quotePath(
     produto,
     place ? estado : undefined,
-    place && cidade ? cidade : undefined,
+    place && cidade && !meta.stateAverage ? cidade : undefined,
   )}`;
 
   return {
@@ -144,6 +147,11 @@ export default async function ProdutoPage({
       citiesByState[s.code] = await getCitiesForProduct(produto, s.code);
     }),
   );
+
+  // State averages have no city page: the state page already shows them
+  if (estado && cidade && meta.stateAverage) {
+    redirect(quotePath(produto, estado));
+  }
 
   // Unknown city in a valid state → fall back to the state view
   if (

@@ -326,8 +326,8 @@ export default async function HomePage() {
                 Commodities Agropecuárias
               </h1>
               <p className="text-sm text-white/50 mt-1">
-                Preços atualizados de soja, milho, feijão, boi gordo e vaca
-                gorda
+                Preços atualizados de soja, milho, feijão, boi gordo, vaca gorda
+                e leite
               </p>
             </div>
             <div className="flex gap-3">

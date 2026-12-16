@@ -51,7 +51,7 @@ function marketItems(market: TipMarket): MegaMenuItem[] {
 export const quoteMenu: MegaMenuGroup[] = [
   {
     name: "Pecuária",
-    description: "Mercado físico e leilões",
+    description: "Mercado físico, leite e leilões",
     href: "/cotacoes/pecuaria",
     icon: Beef,
     items: [

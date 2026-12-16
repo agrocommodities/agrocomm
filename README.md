@@ -459,6 +459,7 @@ O `GOOGLE_CLIENT_ID` não muda, e os vínculos dos usuários são mantidos.
 |------------|---------------------|-----------------------------------------------------------|------------------|
 | 1          | `scotconsultoria`   | `https://www.scotconsultoria.com.br/cotacoes/`            | Pecuária         |
 | 2          | `noticiasagricolas` | `https://www.noticiasagricolas.com.br/cotacoes/`          | Grãos            |
+| 10         | `conab`             | `https://portaldeinformacoes.conab.gov.br/download-arquivos.html` | Leite ao produtor (média semanal por UF) |
 
 > O scraper constrói URLs dinamicamente por produto/estado a partir da URL base. A tabela `sources` armazena a URL geral.
 

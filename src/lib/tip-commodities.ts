@@ -30,6 +30,7 @@ const PHYSICAL_UNITS: Record<string, string> = {
   "boi-gordo": "R$/@",
   "vaca-gorda": "R$/@",
   "leiloes-gado": "R$/kg vivo",
+  leite: "R$/litro",
 };
 
 const CHICAGO: [key: string, label: string, emoji: string, unit: string][] = [

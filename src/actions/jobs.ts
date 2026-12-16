@@ -2,9 +2,10 @@
 
 import { db } from "@/db";
 import { jobListings, states, cities, users } from "@/db/schema";
-import { eq, desc, and, like, count } from "drizzle-orm";
+import { eq, ne, desc, and, like, count } from "drizzle-orm";
 import { getSession, getUserPermissions } from "@/lib/auth";
 import { moderateText, logAction } from "@/lib/moderation";
+import { STATE_AVERAGE_CITY } from "@/lib/quote-products";
 import { randomUUID } from "node:crypto";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -498,6 +499,11 @@ export async function getCitiesForJobState(stateId: number) {
   return db
     .select()
     .from(cities)
-    .where(eq(cities.stateId, stateId))
+    .where(
+      and(
+        eq(cities.stateId, stateId),
+        ne(cities.slug, STATE_AVERAGE_CITY.slug),
+      ),
+    )
     .orderBy(cities.name);
 }

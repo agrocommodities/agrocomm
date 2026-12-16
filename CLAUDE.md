@@ -73,6 +73,7 @@ Organized with feature subfolders: `admin/` and `auth/`. Root-level components a
 ### Scraping
 - Fetches from Scot Consultoria (pecuária), Notícias Agrícolas (grãos), and Yahoo Finance API (CBOT futures: ZS=F, ZC=F, LE=F)
 - Cattle auctions (`leiloes-gado`, parsers in `src/lib/auction-scrapers.ts`, shared by both scrapers): Correa da Costa, LN, Leiloboi, Leilosul, Pampa Remates, Gralha Azul. Indicator is the male calf up to 12 months in R$/kg live weight. Each city has its own auction dates, so queries use the latest quote per city (`latestPerCityDays` in `quote-products.ts`) — never let auctions define the category date. One-off history backfill: `AUCTION_LOOKBACK_DAYS=365 pnpm scrape`
+- Milk (`leite`, `src/lib/conab-prices.ts`, shared by both scrapers): Conab weekly state averages in R$/litre. Stored under the fictitious city `STATE_AVERAGE_CITY` ("Média estadual") — exclude it from city pickers and never present it as a city price. Like auctions, it uses `latestPerCityDays`; each run re-reads the whole ~12-month file
 - Scraper dynamically constructs URLs per product/state from the base URL stored in `sources` table
 - News comes from the `news_sources` table (seeded in `seed.ts`): Mapa and Conab on gov.br (parser in `src/lib/govbr-news.ts`, CC BY-ND 3.0 — keep the text unaltered and credited) and Notícias Agrícolas (blocks the production IP via Cloudflare)
 - News articles store full HTML content; tags are auto-extracted with fallback generation from title keywords

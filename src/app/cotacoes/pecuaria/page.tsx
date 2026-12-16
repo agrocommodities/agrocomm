@@ -13,13 +13,15 @@ import { getQuoteProductsByCategory } from "@/lib/quote-products";
 
 export const revalidate = 300;
 export const metadata: Metadata = {
-  title: "Cotações de Pecuária — Boi Gordo, Vaca Gorda e Leilões de Gado",
+  title:
+    "Cotações de Pecuária — Boi Gordo, Vaca Gorda, Leite e Leilões de Gado",
   description:
-    "Cotações atualizadas de pecuária: preço do boi gordo e vaca gorda em R$/arroba e do bezerro em leilões de gado, por estado e cidade. Acompanhe a variação diária do mercado pecuário brasileiro.",
+    "Cotações atualizadas de pecuária: preço do boi gordo e vaca gorda em R$/arroba, do leite ao produtor e do bezerro em leilões de gado, por estado e cidade. Acompanhe a variação diária do mercado pecuário brasileiro.",
   openGraph: {
-    title: "Cotações de Pecuária — Boi Gordo, Vaca Gorda e Leilões de Gado",
+    title:
+      "Cotações de Pecuária — Boi Gordo, Vaca Gorda, Leite e Leilões de Gado",
     description:
-      "Preços atualizados de boi gordo e vaca gorda em R$/arroba e do bezerro em leilões de gado por estado e cidade.",
+      "Preços atualizados de boi gordo e vaca gorda em R$/arroba, do leite ao produtor e do bezerro em leilões de gado por estado e cidade.",
   },
   alternates: {
     canonical: "https://agrocomm.com.br/cotacoes/pecuaria",
@@ -57,7 +59,7 @@ export default async function PecuariaPage() {
           <h1 className="text-3xl font-bold mt-1">🐄 Pecuária</h1>
           <p className="text-white/50 mt-1 text-sm">
             Boi e vaca em arroba (R$/@) · leilões de gado em R$/kg vivo
-            (bezerro)
+            (bezerro) · leite ao produtor em R$/litro
           </p>
         </div>
         <div className="flex gap-3">
@@ -96,7 +98,7 @@ export default async function PecuariaPage() {
                 </p>
                 <p className="text-xs text-white/40 mt-0.5">
                   {avg !== null
-                    ? `Média R$ ${avg.toFixed(2)} · ${rows.length} praças em ${states} ${states === 1 ? "estado" : "estados"}`
+                    ? `Média R$ ${avg.toFixed(2)} · ${p.stateAverage ? "" : `${rows.length} praças em `}${states} ${states === 1 ? "estado" : "estados"}`
                     : "Ver cotações por estado e cidade"}
                 </p>
               </div>

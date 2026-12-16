@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Breadcrumb from "@/components/Breadcrumb";
 import { getQuotesByCategory } from "@/actions/quotes";
-import { isAuctionProduct } from "@/lib/quote-products";
+import { isPeriodicProduct } from "@/lib/quote-products";
 import { getSharedCalculation } from "@/actions/shared-calculations";
 import SistemasProdutivosCalculatorV3 from "../SistemasProdutivosCalculatorV3";
 
@@ -29,9 +29,9 @@ export default async function SharedCalculatorPage({ params }: Props) {
 
   if (!savedData) notFound();
 
-  // A calculadora trabalha em R$/@; leilões são cotados em R$/kg vivo
+  // A calculadora trabalha em R$/@; leilões (R$/kg vivo) e leite (R$/litro) ficam de fora
   const arrobaQuotes = livestockQuotes.filter(
-    (quote) => !isAuctionProduct(quote.productSlug),
+    (quote) => !isPeriodicProduct(quote.productSlug),
   );
   const quotes = arrobaQuotes.map((quote) => ({
     label: quote.productName,

@@ -150,7 +150,9 @@ export default function ProductQuotesTable({
                   colSpan={headers.length}
                   className="text-center py-10 text-white/30"
                 >
-                  {showDate ? "Sem leilões recentes" : "Sem cotações para hoje"}
+                  {showDate
+                    ? "Sem cotações recentes"
+                    : "Sem cotações para hoje"}
                 </td>
               </tr>
             ) : (

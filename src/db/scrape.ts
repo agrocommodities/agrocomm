@@ -18,6 +18,7 @@ import {
 } from "./schema";
 import { isGovBrUrl, parseGovBrNews } from "../lib/govbr-news";
 import { AUCTION_SCRAPERS } from "../lib/auction-scrapers";
+import { scrapeConab } from "../lib/conab-prices";
 import { enqueueTips } from "../lib/tips-queue";
 
 const db = createDb();
@@ -962,6 +963,7 @@ const SCRAPERS: Record<string, () => Promise<RawQuote[]>> = {
   scotconsultoria: scrapeScotConsultoria,
   noticiasagricolas: scrapeNoticiasAgricolas,
   agrolink: scrapeAgrolink,
+  conab: scrapeConab,
 };
 
 function getScraper(slug: string): (() => Promise<RawQuote[]>) | undefined {

@@ -11,10 +11,11 @@ import {
   cities,
   users,
 } from "@/db/schema";
-import { eq, desc, and, like, inArray, count, sql } from "drizzle-orm";
+import { eq, ne, desc, and, like, inArray, count, sql } from "drizzle-orm";
 import { getSession, getUserPermissions } from "@/lib/auth";
 import { moderateText } from "@/lib/moderation";
 import { logAction } from "@/lib/moderation";
+import { STATE_AVERAGE_CITY } from "@/lib/quote-products";
 import { writeFile, mkdir, unlink, readdir, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -919,7 +920,12 @@ export async function getCitiesForState(stateId: number) {
   return db
     .select()
     .from(cities)
-    .where(eq(cities.stateId, stateId))
+    .where(
+      and(
+        eq(cities.stateId, stateId),
+        ne(cities.slug, STATE_AVERAGE_CITY.slug),
+      ),
+    )
     .orderBy(cities.name);
 }
 

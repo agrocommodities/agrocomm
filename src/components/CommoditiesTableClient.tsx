@@ -15,7 +15,11 @@ import QuoteChart from "./QuoteChart";
 import QuoteNotificationButton from "./QuoteNotificationButton";
 import { getCityHistoryByRange } from "@/actions/quotes";
 import type { QuoteRow, HistoryPoint } from "@/actions/quotes";
-import { isAuctionProduct, quotePath } from "@/lib/quote-products";
+import {
+  getQuoteProduct,
+  isPeriodicProduct,
+  quotePath,
+} from "@/lib/quote-products";
 
 interface Props {
   quotes: QuoteRow[];
@@ -148,8 +152,8 @@ export default function CommoditiesTableClient({
     return arr;
   }, [filtered, sortKey, sortDir]);
 
-  // Leilões são semanais ou mensais: 30 dias renderiam 1 ou 2 pontos
-  const chartRange = (slug: string) => (isAuctionProduct(slug) ? 180 : 30);
+  // Leilões e leite não são diários: 30 dias renderiam poucos pontos
+  const chartRange = (slug: string) => (isPeriodicProduct(slug) ? 180 : 30);
 
   function handleRowClick(row: QuoteRow) {
     setSelected(row);
@@ -283,9 +287,9 @@ export default function CommoditiesTableClient({
                     </td>
                     <td className="px-2 md:px-5 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                       R$ {row.price.toFixed(2)}
-                      {isAuctionProduct(row.productSlug) && (
+                      {isPeriodicProduct(row.productSlug) && (
                         <span className="block text-[11px] font-normal text-white/40">
-                          por kg vivo ·{" "}
+                          {getQuoteProduct(row.productSlug)?.priceUnit} ·{" "}
                           {row.quoteDate
                             .slice(5)
                             .split("-")

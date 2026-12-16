@@ -55,23 +55,23 @@ async function latestQuoteDateForProduct(productSlug: string): Promise<string> {
   return row?.d ?? new Date().toISOString().slice(0, 10);
 }
 
-const AUCTION_PRODUCTS = QUOTE_PRODUCTS.filter((p) => p.latestPerCityDays);
-const notAuction = notInArray(
+const PERIODIC_PRODUCTS = QUOTE_PRODUCTS.filter((p) => p.latestPerCityDays);
+const notPeriodic = notInArray(
   products.slug,
-  AUCTION_PRODUCTS.map((p) => p.slug),
+  PERIODIC_PRODUCTS.map((p) => p.slug),
 );
 
 /**
  * Retorna a data mais recente para uma categoria específica.
- * Ignora leilões: ocorrem em dias próprios e, se definissem a data da
- * categoria, esconderiam as cotações diárias.
+ * Ignora leilões e pesquisas semanais: têm datas próprias e, se definissem a
+ * data da categoria, esconderiam as cotações diárias.
  */
 async function latestQuoteDateForCategory(category: string): Promise<string> {
   const [row] = await db
     .select({ d: quotes.quoteDate })
     .from(quotes)
     .innerJoin(products, eq(quotes.productId, products.id))
-    .where(and(eq(products.category, category), notAuction))
+    .where(and(eq(products.category, category), notPeriodic))
     .orderBy(desc(quotes.quoteDate))
     .limit(1);
   return row?.d ?? new Date().toISOString().slice(0, 10);
@@ -145,8 +145,8 @@ export async function getTodayQuotes(): Promise<QuoteRow[]> {
     .innerJoin(sources, eq(quotes.sourceId, sources.id))
     .where(
       dates.length === 1
-        ? and(notAuction, eq(quotes.quoteDate, dates[0]))
-        : sql`${notAuction} AND ((${products.category} = 'graos' AND ${quotes.quoteDate} = ${graosDate})
+        ? and(notPeriodic, eq(quotes.quoteDate, dates[0]))
+        : sql`${notPeriodic} AND ((${products.category} = 'graos' AND ${quotes.quoteDate} = ${graosDate})
            OR (${products.category} = 'pecuaria' AND ${quotes.quoteDate} = ${pecuariaDate}))`,
     )
     .orderBy(products.category, products.name, states.code, cities.name);
@@ -166,17 +166,17 @@ export async function getQuotesByCategory(
       and(
         eq(products.category, category),
         eq(quotes.quoteDate, date),
-        notAuction,
+        notPeriodic,
       ),
     )
     .orderBy(products.name, states.code, cities.name);
 
-  const auctions = await Promise.all(
-    AUCTION_PRODUCTS.filter((p) => p.category === category).map((p) =>
+  const periodic = await Promise.all(
+    PERIODIC_PRODUCTS.filter((p) => p.category === category).map((p) =>
       latestQuotesPerCity(p.slug, p.latestPerCityDays ?? 0),
     ),
   );
-  return [...daily, ...auctions.flat()];
+  return [...daily, ...periodic.flat()];
 }
 
 /**

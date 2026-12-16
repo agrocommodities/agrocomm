@@ -30,7 +30,7 @@ import type {
 } from "@/actions/quotes";
 import {
   getQuoteProductsByCategory,
-  isAuctionProduct,
+  isPeriodicProduct,
   quotePath,
   SITE_URL,
   type QuoteProductMeta,
@@ -113,9 +113,12 @@ export default function ProductQuotesView({
   historyDays = 0,
 }: Props) {
   const productSlug = product.slug;
-  const isAuction = isAuctionProduct(productSlug);
-  // Leilões são semanais ou mensais: 30 dias renderiam 1 ou 2 pontos
-  const chartRange = isAuction ? 180 : 30;
+  const isAuction = product.cadence === "leilao";
+  const isWeekly = product.cadence === "semanal";
+  const isPeriodic = isPeriodicProduct(productSlug);
+  const stateAverage = product.stateAverage ?? false;
+  // Leilões e leite não são diários: 30 dias renderiam poucos pontos
+  const chartRange = isPeriodic ? 180 : 30;
   const [isPending, startTransition] = useTransition();
   const [subscriptionStates, setSubscriptionStates] = useState<
     Record<string, boolean>
@@ -134,13 +137,18 @@ export default function ProductQuotesView({
     return (citiesByState[stateCode] ?? []).find((c) => c.id === cityId);
   }
 
+  /** Na média estadual, escolher o estado já escolhe sua única cotação */
+  function stateAverageId(stateCode: string): number {
+    return stateAverage ? (citiesByState[stateCode]?.[0]?.id ?? 0) : 0;
+  }
+
   const [selectedState, setSelectedState] = useState<string>(
     initialState ?? "",
   );
   const [selectedCityId, setSelectedCityId] = useState<number>(
     initialState && initialCitySlug
       ? (findCityBySlug(initialState, initialCitySlug)?.id ?? 0)
-      : 0,
+      : stateAverageId(initialState ?? ""),
   );
   const [cityHistory, setCityHistory] = useState<HistoryPoint[]>([]);
 
@@ -157,7 +165,10 @@ export default function ProductQuotesView({
 
     if (initialState) {
       safeSetItem(LS_STATE_KEY, initialState);
-      if (initialCitySlug) {
+      if (stateAverage) {
+        const id = stateAverageId(initialState);
+        if (id) loadHistory(id);
+      } else if (initialCitySlug) {
         safeSetItem(LS_CITY_KEY, initialCitySlug);
         const city = findCityBySlug(initialState, initialCitySlug);
         if (city) loadHistory(city.id);
@@ -171,6 +182,10 @@ export default function ProductQuotesView({
     const savedCitySlug = safeGetItem(LS_CITY_KEY) ?? "";
 
     if (savedState && allStates.some((s) => s.code === savedState)) {
+      if (stateAverage) {
+        selectState(savedState);
+        return;
+      }
       setSelectedState(savedState);
       const city = savedCitySlug
         ? findCityBySlug(savedState, savedCitySlug)
@@ -192,15 +207,17 @@ export default function ProductQuotesView({
   }
 
   function selectState(code: string) {
+    const averageId = stateAverageId(code);
     setSelectedState(code);
-    setSelectedCityId(0);
+    setSelectedCityId(averageId);
     setCityHistory([]);
+    if (averageId) loadHistory(averageId);
     if (code) {
       safeSetItem(LS_STATE_KEY, code);
     } else {
       safeRemoveItem(LS_STATE_KEY);
     }
-    safeRemoveItem(LS_CITY_KEY);
+    if (!stateAverage) safeRemoveItem(LS_CITY_KEY);
     updateUrl(code, "");
   }
 
@@ -226,7 +243,8 @@ export default function ProductQuotesView({
   }
 
   function handleRowSelect(row: QuoteRow) {
-    selectCity(row.state, row.cityId);
+    if (stateAverage) selectState(row.state);
+    else selectCity(row.state, row.cityId);
     requestAnimationFrame(() => {
       detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -238,9 +256,10 @@ export default function ProductQuotesView({
   const availableCities = selectedState
     ? (citiesByState[selectedState] ?? [])
     : [];
-  const selectedCity = selectedCityId
-    ? findCityById(selectedState, selectedCityId)
-    : undefined;
+  const selectedCity =
+    selectedCityId && !stateAverage
+      ? findCityById(selectedState, selectedCityId)
+      : undefined;
 
   const scopedRows = useMemo(
     () =>
@@ -285,7 +304,7 @@ export default function ProductQuotesView({
   const todayRow = selectedCityId
     ? todayQuotes.find((q) => q.cityId === selectedCityId)
     : undefined;
-  // Em leilões cada praça tem sua data; nos demais todas são iguais
+  // Sem cotação diária cada praça tem sua data; nos demais todas são iguais
   const quoteDate =
     todayRow?.quoteDate ??
     scopedRows.reduce(
@@ -336,6 +355,15 @@ export default function ProductQuotesView({
   const shareTitle = placeLabel
     ? `Cotação ${product.label} em ${placeLabel} — AgroComm`
     : `Cotação ${product.label} hoje — AgroComm`;
+
+  function rowLabel(row: QuoteRow): string {
+    return stateAverage ? row.stateName : `${row.city}/${row.state}`;
+  }
+
+  function countLabel(count: number): string {
+    if (stateAverage) return `${count} ${count === 1 ? "estado" : "estados"}`;
+    return `${count} ${count === 1 ? "praça" : "praças"}`;
+  }
 
   const siblingProducts = getQuoteProductsByCategory(product.category);
 
@@ -388,7 +416,11 @@ export default function ProductQuotesView({
                 {formattedQuoteDate && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1 text-xs text-amber-100">
                     <CalendarDays className="w-3.5 h-3.5" />
-                    {isAuction ? "Último leilão em" : "Cotação de"}{" "}
+                    {isAuction
+                      ? "Último leilão em"
+                      : isWeekly
+                        ? "Semana encerrada em"
+                        : "Cotação de"}{" "}
                     {formattedQuoteDate}
                   </span>
                 )}
@@ -433,8 +465,9 @@ export default function ProductQuotesView({
           <div>
             <h2 className="font-semibold text-base">Filtrar por região</h2>
             <p className="text-xs text-white/50">
-              Escolha um estado para ver apenas as suas praças, ou uma cidade
-              para ver o gráfico detalhado
+              {stateAverage
+                ? "Escolha um estado para ver o preço médio e o gráfico detalhado"
+                : "Escolha um estado para ver apenas as suas praças, ou uma cidade para ver o gráfico detalhado"}
             </p>
           </div>
         </div>
@@ -463,29 +496,31 @@ export default function ProductQuotesView({
 
         {/* City select + link */}
         <div className="flex flex-col md:flex-row md:items-center gap-3">
-          <div className="relative md:w-72">
-            <select
-              value={selectedCityId || ""}
-              onChange={(e) =>
-                selectCity(selectedState, Number(e.target.value))
-              }
-              disabled={!selectedState || availableCities.length === 0}
-              className={selectClass}
-              aria-label="Selecionar cidade"
-            >
-              <option value="">
-                {selectedState
-                  ? `Todas as cidades de ${selectedState}`
-                  : "Selecione um estado primeiro"}
-              </option>
-              {availableCities.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+          {!stateAverage && (
+            <div className="relative md:w-72">
+              <select
+                value={selectedCityId || ""}
+                onChange={(e) =>
+                  selectCity(selectedState, Number(e.target.value))
+                }
+                disabled={!selectedState || availableCities.length === 0}
+                className={selectClass}
+                aria-label="Selecionar cidade"
+              >
+                <option value="">
+                  {selectedState
+                    ? `Todas as cidades de ${selectedState}`
+                    : "Selecione um estado primeiro"}
                 </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
-          </div>
+                {availableCities.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+            </div>
+          )}
 
           <div className="flex flex-1 items-center gap-2 min-w-0 rounded-xl border border-white/10 bg-black/20 pl-3 pr-1 py-1">
             <Link2 className="w-4 h-4 text-white/30 shrink-0" />
@@ -529,9 +564,15 @@ export default function ProductQuotesView({
       {summary && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <SummaryCard
-            label={selectedState ? `Média em ${selectedState}` : "Média geral"}
+            label={
+              selectedState
+                ? `Média em ${selectedState}`
+                : stateAverage
+                  ? "Média simples dos estados"
+                  : "Média geral"
+            }
             value={`R$ ${formatPrice(summary.avg)}`}
-            hint={`${summary.count} ${summary.count === 1 ? "praça" : "praças"}`}
+            hint={countLabel(summary.count)}
           />
           <SummaryCard
             label="Variação média"
@@ -551,14 +592,14 @@ export default function ProductQuotesView({
           <SummaryCard
             label="Maior preço"
             value={`R$ ${formatPrice(summary.max.price)}`}
-            hint={`${summary.max.city}/${summary.max.state}`}
+            hint={rowLabel(summary.max)}
             icon={<ArrowUpRight className="w-4 h-4 text-green-400" />}
             onClick={() => handleRowSelect(summary.max)}
           />
           <SummaryCard
             label="Menor preço"
             value={`R$ ${formatPrice(summary.min.price)}`}
-            hint={`${summary.min.city}/${summary.min.state}`}
+            hint={rowLabel(summary.min)}
             icon={<ArrowDownRight className="w-4 h-4 text-amber-300" />}
             onClick={() => handleRowSelect(summary.min)}
           />
@@ -577,7 +618,9 @@ export default function ProductQuotesView({
                       <p className="text-xs text-white/40">
                         Preço atual em{" "}
                         <span className="text-green-400 font-medium">
-                          {todayRow.city}, {todayRow.state}
+                          {stateAverage
+                            ? placeLabel
+                            : `${todayRow.city}, ${todayRow.state}`}
                         </span>
                       </p>
                       {notificationControl}
@@ -608,7 +651,11 @@ export default function ProductQuotesView({
                         {todayRow.variation >= 0 ? "+" : ""}
                         {todayRow.variation.toFixed(2)}%
                         <span className="text-[10px] opacity-60 ml-1">
-                          {isAuction ? "vs. leilão anterior" : "hoje"}
+                          {isAuction
+                            ? "vs. leilão anterior"
+                            : isWeekly
+                              ? "vs. semana anterior"
+                              : "hoje"}
                         </span>
                       </div>
                     )}
@@ -630,7 +677,9 @@ export default function ProductQuotesView({
                 <p>
                   {isAuction
                     ? "Sem leilão recente com médias publicadas nesta cidade."
-                    : "Sem cotação disponível hoje para esta cidade."}
+                    : isWeekly
+                      ? "Sem cotação recente neste estado."
+                      : "Sem cotação disponível hoje para esta cidade."}
                 </p>
                 {notificationControl}
               </div>
@@ -638,8 +687,7 @@ export default function ProductQuotesView({
 
             <section className="bg-white/3 border border-white/10 rounded-2xl p-4 sm:p-5">
               <h2 className="font-semibold text-sm text-white/60 mb-4">
-                Histórico de preços — {selectedCity?.name ?? todayRow?.city}/
-                {selectedState}
+                Histórico de preços — {placeLabel}
               </h2>
               {isPending && cityHistory.length === 0 ? (
                 <div className="flex items-center justify-center h-48 text-white/30 text-sm">
@@ -666,17 +714,19 @@ export default function ProductQuotesView({
         rows={scopedRows}
         productSlug={productSlug}
         hideState={!!selectedState}
-        showDate={isAuction}
+        showDate={isPeriodic}
         selectedCityId={selectedCityId}
         onSelectRow={handleRowSelect}
         title={
           isAuction
             ? `Últimos leilões${stateInfo ? ` — ${stateInfo.name}` : " por praça"}`
-            : stateInfo
-              ? `Cotações de hoje — ${stateInfo.name}`
-              : "Cotações de hoje por praça"
+            : isWeekly
+              ? `Última semana${stateInfo ? ` — ${stateInfo.name}` : " por estado"}`
+              : stateInfo
+                ? `Cotações de hoje — ${stateInfo.name}`
+                : "Cotações de hoje por praça"
         }
-        subtitle={`${scopedRows.length} ${scopedRows.length === 1 ? "praça" : "praças"} · clique em uma cidade para ver o gráfico`}
+        subtitle={`${countLabel(scopedRows.length)} · clique em ${stateAverage ? "um estado" : "uma cidade"} para ver o gráfico`}
         headerAction={
           selectedState ? (
             <button

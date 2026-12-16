@@ -81,6 +81,12 @@ const PRODUCTS = [
     category: "pecuaria",
     unit: "R$/kg vivo (bezerro)",
   },
+  {
+    slug: "leite",
+    name: "Leite ao Produtor",
+    category: "pecuaria",
+    unit: "R$/litro",
+  },
   { slug: "soja", name: "Soja", category: "graos", unit: "R$/saca 60kg" },
   { slug: "milho", name: "Milho", category: "graos", unit: "R$/saca 60kg" },
   { slug: "feijao", name: "Feijão", category: "graos", unit: "R$/saca 60kg" },
@@ -161,6 +167,13 @@ const SOURCES = [
     url: "https://gralhaazulleiloes.com.br/results",
     priority: 9,
     active: 1, // centro-sul do PR
+  },
+  {
+    slug: "conab",
+    name: "Conab",
+    url: "https://portaldeinformacoes.conab.gov.br/download-arquivos.html",
+    priority: 10,
+    active: 1, // leite ao produtor, média semanal por UF — ver src/lib/conab-prices.ts
   },
 ];
 
