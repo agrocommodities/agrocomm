@@ -30,6 +30,7 @@ interface Props {
   total: number;
   page: number;
   limit: number;
+  period: string;
 }
 
 function formatDate(dateStr: string) {
@@ -42,6 +43,7 @@ export default function NewsViewsTable({
   total,
   page,
   limit,
+  period,
 }: Props) {
   const totalPages = Math.ceil(total / limit);
   const start = (page - 1) * limit + 1;
@@ -68,7 +70,7 @@ export default function NewsViewsTable({
 
       {articles.length === 0 ? (
         <div className="px-5 py-12 text-center text-white/30 text-sm">
-          Nenhuma notícia com visitas registradas
+          Nenhuma notícia com visitas no período
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -137,7 +139,7 @@ export default function NewsViewsTable({
       {totalPages > 1 && (
         <div className="px-5 py-4 border-t border-white/10 flex items-center justify-between gap-4">
           <Link
-            href={`?newsPage=${Math.max(1, page - 1)}`}
+            href={`?periodo=${period}&newsPage=${Math.max(1, page - 1)}`}
             aria-disabled={page <= 1}
             className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors
               ${page <= 1 ? "border-white/5 text-white/20 pointer-events-none" : "border-white/10 text-white/60 hover:border-green-500/40 hover:text-green-300"}`}
@@ -149,7 +151,7 @@ export default function NewsViewsTable({
             Página {page} de {totalPages}
           </span>
           <Link
-            href={`?newsPage=${Math.min(totalPages, page + 1)}`}
+            href={`?periodo=${period}&newsPage=${Math.min(totalPages, page + 1)}`}
             aria-disabled={page >= totalPages}
             className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors
               ${page >= totalPages ? "border-white/5 text-white/20 pointer-events-none" : "border-white/10 text-white/60 hover:border-green-500/40 hover:text-green-300"}`}

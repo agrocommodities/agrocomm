@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { isGoogleAuthEnabled } from "@/lib/google-oauth";
+import GoogleAuthSection from "@/components/auth/GoogleAuthSection";
 import RegisterForm from "@/components/auth/RegisterForm";
 import type { Metadata } from "next";
 
@@ -21,6 +23,10 @@ export default async function RegisterPage() {
           </p>
         </div>
         <div className="bg-white/5 border border-white/10 rounded-2xl p-6 shadow-xl">
+          <GoogleAuthSection
+            enabled={isGoogleAuthEnabled()}
+            label="Cadastrar com o Google"
+          />
           <RegisterForm />
         </div>
       </div>

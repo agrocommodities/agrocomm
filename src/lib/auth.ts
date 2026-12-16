@@ -31,6 +31,30 @@ export async function signSession(payload: SessionPayload): Promise<string> {
     .sign(SECRET);
 }
 
+export async function setSessionCookie(token: string) {
+  const cookieStore = await cookies();
+  cookieStore.set("session", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7, // 7 days
+  });
+}
+
+/** Abre a sessão do usuário, seja o login por senha ou pelo Google. */
+export async function startUserSession(user: typeof users.$inferSelect) {
+  const token = await signSession({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    roleId: user.roleId,
+    avatarUrl: user.avatarUrl ?? null,
+  });
+  await setSessionCookie(token);
+}
+
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("session")?.value;

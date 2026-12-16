@@ -65,6 +65,19 @@ html:has(.modal-scroll) {
   animation: slide-up 0.3s ease-out;
 }
 
+@keyframes countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-countdown {
+  animation: countdown 5s linear forwards;
+}
+
 /* footer::after {
   content: "";
   display: block;

@@ -32,6 +32,7 @@
     "next": "16.5.1",
     "next-turnstile": "^1.0.7",
     "nodemailer": "^10.6.7",
+    "openid-client": "^6.9.1",
     "pug": "^3.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -286,6 +286,7 @@ agrocomm/
 | Tabela              | Descrição                                                    |
 |---------------------|--------------------------------------------------------------|
 | `users`             | Usuários do sistema (auth)                                   |
+| `oauth_accounts`    | Contas do Google vinculadas aos usuários                     |
 | `refresh_tokens`    | Tokens de refresh JWT vinculados ao usuário                  |
 | `products`          | Produtos cotados (soja, milho, boi gordo, etc.)              |
 | `regions`           | Regiões de referência (MS, SP, PR...)                        |
@@ -309,10 +310,71 @@ agrocomm/
 
 ## Autenticação
 
-Sistema baseado em JWT com dois tokens:
+Há duas formas de entrar — **e-mail e senha** ou **Google** — e ambas terminam na mesma sessão: um JWT (HS256, 7 dias) no cookie `session` (`httpOnly`, `sameSite=lax`, `secure` em produção), criado por `startUserSession()` em `src/lib/auth.ts`. Cargos, permissões, assinaturas e logs funcionam igual nos dois casos.
 
-- **Access token** — curta duração (~15 min), enviado no header `Authorization: Bearer <token>`
-- **Refresh token** — longa duração (7–30 dias), armazenado na tabela `refresh_tokens`, usado para renovar o access token
+### E-mail e senha
+
+- Cadastro em `/cadastro` (Turnstile em produção) → e-mail com link de ativação válido por 24 h → login liberado.
+- Senhas com `scrypt` e salt individual (`src/lib/password.ts`).
+- Redefinição em `/esqueci-senha`, com link válido por 60 min.
+- Os campos de senha do login e do cadastro usam `PasswordInput`, com ícone para mostrar/esconder.
+
+### Google
+
+OpenID Connect no servidor (Authorization Code + PKCE, `state` e `nonce`) com [`openid-client`](https://github.com/panva/openid-client), certificada pela OpenID Foundation e do mesmo autor da `jose`, já usada nas sessões. Nenhum script do Google é carregado no navegador, e os tokens do Google são descartados após a leitura do perfil.
+
+| Arquivo | Papel |
+|---------|-------|
+| `src/app/api/auth/google/route.ts` | Inicia o fluxo (`?intent=link` para vincular em `/ajustes`) |
+| `src/app/api/auth/google/callback/route.ts` | Recebe o retorno, abre a sessão e grava os logs |
+| `src/lib/google-oauth.ts` | Protocolo OIDC e cookies temporários assinados (10 min) |
+| `src/lib/google-account.ts` | Regras para encontrar, criar e vincular contas |
+| `src/lib/google-messages.ts` | Mensagens exibidas a partir de `?google=<código>` |
+| `src/actions/google.ts` | Desvincular em `/ajustes` |
+
+O vínculo fica na tabela `oauth_accounts` e usa o identificador fixo do Google (`sub`), não o e-mail. Ao entrar com o Google:
+
+| Situação | Resultado |
+|----------|-----------|
+| Google já vinculado | Entra direto |
+| E-mail sem cadastro | Cria a conta já ativa, sem senha |
+| E-mail de uma conta **ativa** | Pede a senha **uma vez** e vincula; depois entra direto |
+| E-mail de um cadastro **não ativado** | Ativa a conta e descarta a senha antiga (só para `@gmail.com` e Google Workspace; nos demais, é preciso ativar pelo e-mail) |
+| Conta vinculada, mas desativada no admin | Acesso negado, como no login por senha |
+
+> A senha é exigida na conta ativa porque o e-mail pode ser trocado em `/ajustes` sem confirmação. Vincular automaticamente permitiria que alguém colocasse o e-mail de outra pessoa na própria conta e a esperasse entrar nela.
+
+Em `/ajustes` o usuário pode vincular ou desvincular o Google. Quem se cadastrou pelo Google tem `password_hash` vazio e pode definir uma senha ali mesmo ou em `/esqueci-senha`; só é possível desvincular depois de ter uma senha. Administradores acessando como outro usuário não podem vincular nem desvincular.
+
+Ações registradas em `/admin/logs`: `register` e `login_success` (com `provider: "google"` nos detalhes), `google_linked` e `google_unlinked`.
+
+#### Configuração no Google Cloud
+
+1. Em [console.cloud.google.com](https://console.cloud.google.com/), crie ou selecione um projeto.
+2. Em **Google Auth Platform**, configure a tela de consentimento: público **Externo**, domínio autorizado `agrocomm.com.br`, política de privacidade `https://agrocomm.com.br/privacidade` e termos `https://agrocomm.com.br/termos`.
+3. Use apenas os escopos `openid`, `email` e `profile`.
+4. Em **Clientes**, crie um cliente OAuth do tipo **Aplicativo da Web** com estas **URIs de redirecionamento autorizadas**:
+   - `https://agrocomm.com.br/api/auth/google/callback`
+   - `http://localhost:3000/api/auth/google/callback`
+5. Copie as credenciais para o `.env` (local e da VPS):
+
+   ```env
+   GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
+   ```
+
+6. Crie a tabela com `pnpm push` (o deploy já faz isso) e reinicie o app.
+7. Em **Público-alvo**, publique o app. Em modo de teste, só os usuários de teste cadastrados conseguem entrar.
+
+Sem as duas variáveis, os botões do Google não aparecem e o restante funciona normalmente. Elas são lidas em tempo de execução, então não precisam entrar no secret `BUILD_ENV`.
+
+#### Problemas comuns
+
+| Sintoma | Causa provável |
+|---------|----------------|
+| `redirect_uri_mismatch` na tela do Google | URI diferente da cadastrada. Em produção ela vem de `NEXT_PUBLIC_APP_URL`; em desenvolvimento é sempre `http://localhost:3000` |
+| "Não foi possível concluir o acesso" | Fluxo com mais de 10 min, cookies bloqueados ou segredo incorreto. Detalhes em `journalctl -u agrocomm`, com o prefixo `[google-auth]` |
+| "Não está disponível no momento" | Variáveis ausentes ou servidor sem acesso a `accounts.google.com` |
 
 ---
 
@@ -563,6 +625,8 @@ Hoje o envio principal é de saída (outbound). Ainda assim, configurar webhook 
 |--------------------------------|------------------------------------|--------------------------|
 | `DB_FILE_NAME`                 | Caminho para o arquivo SQLite      | `./drizzle/agrocomm.db`  |
 | `JWT_SECRET`                   | Segredo para assinar os JWTs       | string aleatória longa   |
+| `GOOGLE_CLIENT_ID`             | ID do cliente OAuth do Google (opcional) | `xxx.apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET`         | Segredo do cliente OAuth do Google | `GOCSPX-...`             |
 | `SMTP_HOST`                    | Servidor SMTP para emails          | `smtp.gmail.com`         |
 | `SMTP_PORT`                    | Porta SMTP                         | `587`                    |
 | `SMTP_USER`                    | Usuário de autenticação SMTP       | `user@gmail.com`         |

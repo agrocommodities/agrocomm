@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Turnstile } from "next-turnstile";
 import { registerAction } from "@/actions/auth";
+import PasswordInput from "@/components/auth/PasswordInput";
 import ResendVerificationForm from "@/components/auth/ResendVerificationForm";
 
 export default function RegisterForm() {
@@ -91,15 +92,13 @@ export default function RegisterForm() {
             (mín. 8 caracteres)
           </span>
         </label>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           required
           minLength={8}
           autoComplete="new-password"
           placeholder="••••••••"
-          className="bg-white/10 border border-white/20 rounded-lg px-4 py-2.5 text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-green-400/50 transition"
         />
       </div>
 
@@ -107,14 +106,12 @@ export default function RegisterForm() {
         <label htmlFor="confirm" className="text-sm font-medium text-white/80">
           Confirmar senha
         </label>
-        <input
+        <PasswordInput
           id="confirm"
           name="confirm"
-          type="password"
           required
           autoComplete="new-password"
           placeholder="••••••••"
-          className="bg-white/10 border border-white/20 rounded-lg px-4 py-2.5 text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-green-400/50 transition"
         />
       </div>
 

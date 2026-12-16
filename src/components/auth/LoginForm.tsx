@@ -4,8 +4,13 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loginAction } from "@/actions/auth";
+import PasswordInput from "@/components/auth/PasswordInput";
 
-export default function LoginForm() {
+interface Props {
+  defaultEmail?: string;
+}
+
+export default function LoginForm({ defaultEmail }: Props) {
   const [state, action, pending] = useActionState(loginAction, null);
   const router = useRouter();
 
@@ -30,7 +35,7 @@ export default function LoginForm() {
           autoComplete="email"
           placeholder="seu@email.com"
           defaultValue={
-            state && "error" in state ? state.fields?.email : undefined
+            state && "error" in state ? state.fields?.email : defaultEmail
           }
           className="bg-white/10 border border-white/20 rounded-lg px-4 py-2.5 text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-green-400/50 transition"
         />
@@ -51,14 +56,12 @@ export default function LoginForm() {
             Esqueceu a senha?
           </Link>
         </div>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           required
           autoComplete="current-password"
           placeholder="••••••••"
-          className="bg-white/10 border border-white/20 rounded-lg px-4 py-2.5 text-sm placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-green-400/50 transition"
         />
       </div>
 

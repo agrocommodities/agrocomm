@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { rememberReturnPage } from "@/lib/return-page";
 
 function getSessionId(): string {
   if (typeof window === "undefined") return "";
@@ -24,6 +25,7 @@ export default function PageTracker() {
   useEffect(() => {
     if (pathname === lastPath.current) return;
     lastPath.current = pathname;
+    rememberReturnPage(pathname);
 
     const sessionId = getSessionId();
     navigator.sendBeacon(

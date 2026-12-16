@@ -12,40 +12,49 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import type { StatsBucket } from "@/lib/stats-period";
 import { Eye, Users, TrendingUp, Globe } from "lucide-react";
 
 interface Stats {
   totalViews: number;
-  recentViews: number;
+  periodViews: number;
   uniqueSessions: number;
-  viewsPerDay: { date: string; views: number; uniqueVisitors: number }[];
+  bucket: StatsBucket;
+  series: { date: string; views: number; uniqueVisitors: number }[];
   topPages: { path: string; views: number }[];
-  topReferrers: { referrer: string | null; views: number }[];
+  topReferrers: { origin: string; views: number }[];
 }
 
-function formatDate(dateStr: string) {
-  const [, m, d] = dateStr.split("-");
-  return `${d}/${m}`;
+const bucketLabels: Record<StatsBucket, { chart: string; average: string }> = {
+  hour: { chart: "Visualizações por Hora", average: "Média por Hora" },
+  day: { chart: "Visualizações por Dia", average: "Média Diária" },
+  month: { chart: "Visualizações por Mês", average: "Média Mensal" },
+  year: { chart: "Visualizações por Ano", average: "Média Anual" },
+};
+
+/** Aceita "AAAA", "AAAA-MM", "AAAA-MM-DD" e "AAAA-MM-DD HH". */
+function formatDate(key: string) {
+  const [date, hour] = key.split(" ");
+  const [y, m, d] = date.split("-");
+  if (hour) return `${d}/${m} ${hour}h`;
+  if (d) return `${d}/${m}`;
+  return m ? `${m}/${y}` : y;
 }
 
-function formatReferrer(url: string | null): string {
-  if (!url) return "Direto";
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url.slice(0, 40);
-  }
-}
-
-export default function StatsCharts({ stats }: { stats: Stats }) {
+export default function StatsCharts({
+  stats,
+  periodLabel,
+}: {
+  stats: Stats;
+  periodLabel: string;
+}) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const avgPerDay =
-    stats.viewsPerDay.length > 0
+  const average =
+    stats.series.length > 0
       ? Math.round(
-          stats.viewsPerDay.reduce((s, d) => s + d.views, 0) /
-            stats.viewsPerDay.length,
+          stats.series.reduce((s, d) => s + d.views, 0) / stats.series.length,
         )
       : 0;
 
@@ -58,22 +67,22 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
       bg: "bg-blue-500/10",
     },
     {
-      label: "Últimos 30 Dias",
-      value: stats.recentViews.toLocaleString("pt-BR"),
+      label: `Visualizações — ${periodLabel}`,
+      value: stats.periodViews.toLocaleString("pt-BR"),
       icon: TrendingUp,
       color: "text-green-400",
       bg: "bg-green-500/10",
     },
     {
-      label: "Visitantes Únicos (30d)",
+      label: `Visitantes Únicos — ${periodLabel}`,
       value: stats.uniqueSessions.toLocaleString("pt-BR"),
       icon: Users,
       color: "text-purple-400",
       bg: "bg-purple-500/10",
     },
     {
-      label: "Média Diária",
-      value: avgPerDay.toLocaleString("pt-BR"),
+      label: bucketLabels[stats.bucket].average,
+      value: average.toLocaleString("pt-BR"),
       icon: Globe,
       color: "text-yellow-400",
       bg: "bg-yellow-500/10",
@@ -101,9 +110,9 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
       {/* Views per day chart */}
       <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
         <h2 className="font-semibold text-sm text-white/70 mb-4">
-          Visualizações por Dia
+          {bucketLabels[stats.bucket].chart}
         </h2>
-        {stats.viewsPerDay.length === 0 ? (
+        {stats.series.length === 0 ? (
           <div className="flex items-center justify-center h-48 text-white/40 text-sm">
             Sem dados disponíveis
           </div>
@@ -112,7 +121,7 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
         ) : (
           <ResponsiveContainer width="100%" height={280}>
             <LineChart
-              data={stats.viewsPerDay}
+              data={stats.series}
               margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
             >
               <CartesianGrid
@@ -149,7 +158,7 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
                 name="Visualizações"
                 stroke="#4ade80"
                 strokeWidth={2}
-                dot={false}
+                dot={stats.series.length === 1}
                 activeDot={{ r: 5 }}
               />
               <Line
@@ -158,7 +167,7 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
                 name="Visitantes únicos"
                 stroke="#a78bfa"
                 strokeWidth={2}
-                dot={false}
+                dot={stats.series.length === 1}
                 activeDot={{ r: 5 }}
               />
             </LineChart>
@@ -260,11 +269,11 @@ export default function StatsCharts({ stats }: { stats: Stats }) {
                 ) : (
                   stats.topReferrers.map((ref) => (
                     <tr
-                      key={ref.referrer ?? "direct"}
+                      key={ref.origin}
                       className="border-t border-white/5 hover:bg-white/5"
                     >
                       <td className="px-5 py-3 text-white/60 truncate max-w-48">
-                        {formatReferrer(ref.referrer)}
+                        {ref.origin}
                       </td>
                       <td className="px-5 py-3 text-right font-semibold">
                         {ref.views}

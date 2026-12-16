@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { geoCountries, geoStates, geoCities } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -16,7 +16,8 @@ export async function GET(request: Request) {
         emoji: geoCountries.emoji,
       })
       .from(geoCountries)
-      .orderBy(geoCountries.name);
+      // Brasil primeiro, demais em ordem alfabética
+      .orderBy(desc(eq(geoCountries.iso2, "BR")), geoCountries.name);
     return NextResponse.json(rows);
   }
 

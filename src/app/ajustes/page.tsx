@@ -2,10 +2,15 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { isWhatsAppBulletinsEnabled } from "@/lib/app-settings";
 import { getSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
+import { getGoogleAccount } from "@/lib/google-account";
+import { getGoogleNotice } from "@/lib/google-messages";
+import { isGoogleAuthEnabled } from "@/lib/google-oauth";
+import { hasPassword } from "@/lib/password";
 import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import SettingsForm from "@/components/auth/SettingsForm";
+import GoogleAccountCard from "@/components/auth/GoogleAccountCard";
 import RoleSelector from "@/components/auth/RoleSelector";
 import AvatarUpload from "@/components/auth/AvatarUpload";
 import SubscriptionCard from "@/components/SubscriptionCard";
@@ -19,13 +24,18 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Ajustes — AgroComm" };
 
-export default async function AjustesPage() {
+export default async function AjustesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ google?: string | string[] }>;
+}) {
   const session = await getSession();
   if (!session) redirect("/login");
 
   const [user] = await db
     .select({
       email: users.email,
+      passwordHash: users.passwordHash,
       roleId: users.roleId,
       avatarUrl: users.avatarUrl,
       phoneCountryCode: users.phoneCountryCode,
@@ -49,16 +59,21 @@ export default async function AjustesPage() {
     assignableRoles,
     lockedRole,
     whatsappEnabled,
+    googleAccount,
+    { google },
   ] = await Promise.all([
     getUserSubscription(),
     getUserQuoteSubscriptions(),
     getSelfAssignableRoles(),
     getLockedRoleName(roleId),
     isWhatsAppBulletinsEnabled(),
+    getGoogleAccount(session.userId),
+    searchParams,
   ]);
 
   const lockedRoleName =
     lockedRole ?? (user?.email === SUPER_ADMIN_EMAIL ? "Super Admin" : null);
+  const userHasPassword = hasPassword(user?.passwordHash ?? "");
   const hasActivePlan = subscription?.status === "active";
 
   return (
@@ -100,7 +115,15 @@ export default async function AjustesPage() {
             defaultCountryId={user?.countryId ?? null}
             defaultGeoStateId={user?.geoStateId ?? null}
             defaultGeoCityId={user?.geoCityId ?? null}
+            hasPassword={userHasPassword}
           />
+          {(isGoogleAuthEnabled() || googleAccount) && (
+            <GoogleAccountCard
+              googleEmail={googleAccount?.email ?? null}
+              hasPassword={userHasPassword}
+              notice={getGoogleNotice(google)}
+            />
+          )}
         </div>
       </div>
     </div>

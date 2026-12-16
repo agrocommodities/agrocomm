@@ -54,7 +54,7 @@ export const users = sqliteTable("users", {
   id: int().primaryKey({ autoIncrement: true }),
   name: text().notNull(),
   email: text().notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
+  passwordHash: text("password_hash").notNull(), // "" = sem senha (só Google)
   emailVerified: int("email_verified").notNull().default(0),
   role: text().notNull().default("user"),
   roleId: int("role_id").references(() => roles.id, { onDelete: "set null" }),
@@ -70,6 +70,31 @@ export const users = sqliteTable("users", {
   bulletinOptOut: int("bulletin_opt_out").notNull().default(0),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
+
+/** Contas externas (Google) vinculadas a um usuário */
+export const oauthAccounts = sqliteTable(
+  "oauth_accounts",
+  {
+    id: int().primaryKey({ autoIncrement: true }),
+    userId: int("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text().notNull(), // "google"
+    providerAccountId: text("provider_account_id").notNull(), // `sub` do ID token
+    email: text().notNull(), // e-mail no provedor, apenas para exibição
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    uniqueIndex("oauth_accounts_provider_account_idx").on(
+      table.provider,
+      table.providerAccountId,
+    ),
+    uniqueIndex("oauth_accounts_user_provider_idx").on(
+      table.userId,
+      table.provider,
+    ),
+  ],
+);
 
 export const refreshTokens = sqliteTable("refresh_tokens", {
   id: int().primaryKey({ autoIncrement: true }),

@@ -29,7 +29,7 @@ export default async function DicasPage() {
   return (
     <div className="mx-auto flex min-w-0 max-w-7xl flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <Breadcrumb items={[{ label: "Dicas com IA" }]} />
+        <Breadcrumb items={[{ label: "Dicas" }]} />
         <h1 className="text-xl font-bold md:text-3xl">
           Comprar, manter ou vender?
         </h1>

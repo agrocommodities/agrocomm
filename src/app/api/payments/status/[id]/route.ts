@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getPaymentById } from "@/lib/mercadopago";
+import { activateApprovedPayment } from "@/lib/subscription-activation";
 
 export async function GET(
   _request: Request,
@@ -15,11 +16,22 @@ export async function GET(
 
   try {
     const payment = await getPaymentById(id);
-    if (!payment) {
+    const metadata = payment?.metadata ?? {};
+    if (!payment || Number(metadata.user_id) !== session.userId) {
       return NextResponse.json(
         { error: "Pagamento não encontrado" },
         { status: 404 },
       );
+    }
+
+    // A tela só mostra "aprovado" depois que a assinatura está ativa no banco
+    if (payment.status === "approved" && metadata.plan_slug) {
+      await activateApprovedPayment({
+        mpPaymentId: String(payment.id),
+        userId: session.userId,
+        planSlug: String(metadata.plan_slug),
+        period: metadata.period === "weekly" ? "weekly" : "monthly",
+      });
     }
 
     return NextResponse.json({

@@ -41,6 +41,7 @@ interface Props {
   defaultCountryId: number | null;
   defaultGeoStateId: number | null;
   defaultGeoCityId: number | null;
+  hasPassword: boolean;
 }
 
 interface GeoCountry {
@@ -76,6 +77,7 @@ export default function SettingsForm({
   defaultCountryId,
   defaultGeoStateId,
   defaultGeoCityId,
+  hasPassword,
 }: Props) {
   const [state, action, pending] = useActionState(updateProfileAction, null);
   const [sendingOtp, startSendingOtp] = useTransition();
@@ -660,24 +662,30 @@ export default function SettingsForm({
       <SettingsSection
         icon={LockKeyhole}
         title="Senha"
-        description="Preencha apenas se quiser alterar a senha."
+        description={
+          hasPassword
+            ? "Preencha apenas se quiser alterar a senha."
+            : "Você entra com o Google. Defina uma senha se quiser entrar também por e-mail."
+        }
       >
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="currentPassword"
-            className="text-xs text-white/60 font-medium"
-          >
-            Senha atual
-          </label>
-          <input
-            id="currentPassword"
-            name="currentPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="••••••••"
-            className={inputClass}
-          />
-        </div>
+        {hasPassword && (
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="currentPassword"
+              className="text-xs text-white/60 font-medium"
+            >
+              Senha atual
+            </label>
+            <input
+              id="currentPassword"
+              name="currentPassword"
+              type="password"
+              autoComplete="new-password"
+              placeholder="••••••••"
+              className={inputClass}
+            />
+          </div>
+        )}
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">

@@ -1,6 +1,7 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile, rm } from "node:fs/promises";
@@ -8,10 +9,21 @@ import { join } from "node:path";
 import { validateTurnstileToken } from "next-turnstile";
 import { db } from "@/db";
 import { users, emailVerificationTokens } from "@/db/schema";
-import { signSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
+import {
+  setSessionCookie,
+  signSession,
+  startUserSession,
+  SUPER_ADMIN_EMAIL,
+} from "@/lib/auth";
 import { normalizeDocument, validateDocument } from "@/lib/document";
 import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { linkGoogleAccount } from "@/lib/google-account";
+import {
+  clearPendingGoogleLink,
+  getPendingGoogleLink,
+} from "@/lib/google-oauth";
+import { hashPassword, hasPassword, verifyPassword } from "@/lib/password";
+import { getRequestInfo } from "@/lib/request-info";
 import { logAction } from "@/lib/moderation";
 import { sendEmailVerificationEmail } from "@/lib/email";
 
@@ -22,15 +34,24 @@ type AuthState =
   | null;
 type ProfileState = { error?: string; success?: boolean } | null;
 
-async function setSessionCookie(token: string) {
-  const cookieStore = await cookies();
-  cookieStore.set("session", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 7, // 7 days
+/** Conclui o vínculo iniciado pelo botão do Google, agora com a senha provada. */
+async function completePendingGoogleLink(userId: number) {
+  const pending = await getPendingGoogleLink();
+  if (!pending) return;
+  await clearPendingGoogleLink();
+  if (pending.linkToUserId !== userId) return;
+
+  const result = await linkGoogleAccount(userId, {
+    sub: pending.googleSub,
+    email: pending.googleEmail,
   });
+  if (result === "linked") {
+    await logAction("google_linked", {
+      userId,
+      details: JSON.stringify({ googleEmail: pending.googleEmail }),
+      ...(await getRequestInfo()),
+    });
+  }
 }
 
 export async function loginAction(
@@ -46,12 +67,7 @@ export async function loginAction(
   if (!email || !password)
     return { error: "Preencha todos os campos.", fields };
 
-  const reqHeaders = await headers();
-  const ipAddress =
-    reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    reqHeaders.get("x-real-ip") ??
-    undefined;
-  const userAgent = reqHeaders.get("user-agent") ?? undefined;
+  const { ipAddress, userAgent } = await getRequestInfo();
 
   const [user] = await db
     .select()
@@ -87,16 +103,14 @@ export async function loginAction(
     };
   }
 
-  const token = await signSession({
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    roleId: user.roleId,
-    avatarUrl: user.avatarUrl ?? null,
-  });
-  await setSessionCookie(token);
+  await startUserSession(user);
   await logAction("login_success", { userId: user.id, ipAddress, userAgent });
+  try {
+    await completePendingGoogleLink(user.id);
+  } catch (error) {
+    // O login já valeu; o vínculo pode ser refeito em /ajustes
+    console.error("[google-auth] falha ao vincular após o login:", error);
+  }
   return { success: true };
 }
 
@@ -252,10 +266,13 @@ export async function updateProfileAction(
   updates.geoCityId = geoCityIdRaw ? Number(geoCityIdRaw) : null;
 
   if (newPassword) {
-    if (!currentPassword)
-      return { error: "Informe a senha atual para alterá-la." };
-    const valid = await verifyPassword(user.passwordHash, currentPassword);
-    if (!valid) return { error: "Senha atual incorreta." };
+    // Contas criadas pelo Google ainda não têm senha atual para conferir
+    if (hasPassword(user.passwordHash)) {
+      if (!currentPassword)
+        return { error: "Informe a senha atual para alterá-la." };
+      const valid = await verifyPassword(user.passwordHash, currentPassword);
+      if (!valid) return { error: "Senha atual incorreta." };
+    }
     if (newPassword.length < 8)
       return { error: "A nova senha deve ter no mínimo 8 caracteres." };
     if (newPassword !== confirmPassword)
@@ -274,6 +291,7 @@ export async function updateProfileAction(
     avatarUrl,
   });
   await setSessionCookie(token);
+  if (updates.passwordHash) revalidatePath("/ajustes");
 
   return { success: true };
 }

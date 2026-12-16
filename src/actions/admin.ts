@@ -21,6 +21,13 @@ import {
 import { eq, desc, sql, and, gte, count } from "drizzle-orm";
 import { getSession, getUserPermissions, SUPER_ADMIN_EMAIL } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
+import {
+  BUCKET_FORMAT,
+  DEFAULT_PERIOD,
+  getPeriodBucket,
+  getPeriodStart,
+  listBucketKeys,
+} from "@/lib/stats-period";
 import { redirect } from "next/navigation";
 import { rm, stat, readdir, rmdir } from "node:fs/promises";
 import path from "node:path";
@@ -562,46 +569,66 @@ export async function toggleSourceAction(sourceId: number, active: boolean) {
 
 // ── Statistics ────────────────────────────────────────────────────────────────
 
-export async function getPageViewStats() {
+/** Domínio da referência, sem "www.", para mesclar URLs da mesma origem. */
+function getReferrerOrigin(referrer: string): string {
+  try {
+    const host = new URL(referrer).hostname.replace(/^www\./, "");
+    if (host) return host;
+  } catch {
+    // não é uma URL válida
+  }
+  return referrer.trim().slice(0, 40);
+}
+
+export async function getPageViewStats(period: string = DEFAULT_PERIOD) {
   await requireAdmin();
 
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const sinceStr = thirtyDaysAgo.toISOString().slice(0, 10);
+  const now = new Date();
+  const since = getPeriodStart(period, now);
+  const inPeriod = since ? gte(pageViews.createdAt, since) : undefined;
 
-  // Total views
-  const [totalViews] = await db.select({ count: count() }).from(pageViews);
-
-  // Views last 30 days
-  const [recentViews] = await db
-    .select({ count: count() })
-    .from(pageViews)
-    .where(gte(pageViews.createdAt, sinceStr));
-
-  // Unique sessions last 30 days
-  const uniqueSessions = await db
-    .select({ count: sql<number>`count(distinct ${pageViews.sessionId})` })
-    .from(pageViews)
-    .where(
-      and(
-        gte(pageViews.createdAt, sinceStr),
-        sql`${pageViews.sessionId} is not null`,
-      ),
-    );
-
-  // Views per day (last 30 days)
-  const viewsPerDay = await db
+  const [allTime] = await db
     .select({
-      date: sql<string>`date(${pageViews.createdAt})`.as("date"),
+      views: count(),
+      firstView: sql<string | null>`min(${pageViews.createdAt})`,
+    })
+    .from(pageViews);
+
+  const [periodTotals] = await db
+    .select({
+      views: count(),
+      uniqueSessions: sql<number>`count(distinct ${pageViews.sessionId})`,
+    })
+    .from(pageViews)
+    .where(inPeriod);
+
+  // Antes da primeira visita registrada não há o que exibir
+  const firstEver = allTime.firstView;
+  const start = since && firstEver && since > firstEver ? since : firstEver;
+
+  const bucket = getPeriodBucket(period, start, now);
+  const bucketKey = sql<string>`strftime(${sql.raw(`'${BUCKET_FORMAT[bucket]}'`)}, ${pageViews.createdAt}, '-3 hours')`;
+
+  const bucketRows = await db
+    .select({
+      date: bucketKey.as("date"),
       views: count().as("views"),
       uniqueVisitors: sql<number>`count(distinct ${pageViews.sessionId})`.as(
         "unique_visitors",
       ),
     })
     .from(pageViews)
-    .where(gte(pageViews.createdAt, sinceStr))
-    .groupBy(sql`date(${pageViews.createdAt})`)
-    .orderBy(sql`date(${pageViews.createdAt})`);
+    .where(inPeriod)
+    .groupBy(bucketKey);
+
+  const rowsByKey = new Map(bucketRows.map((row) => [row.date, row]));
+  const series =
+    start && periodTotals.views > 0
+      ? listBucketKeys(start, bucket, now).map(
+          (date) =>
+            rowsByKey.get(date) ?? { date, views: 0, uniqueVisitors: 0 },
+        )
+      : [];
 
   // Top pages
   const topPages = await db
@@ -610,13 +637,13 @@ export async function getPageViewStats() {
       views: count().as("views"),
     })
     .from(pageViews)
-    .where(gte(pageViews.createdAt, sinceStr))
+    .where(inPeriod)
     .groupBy(pageViews.path)
     .orderBy(desc(count()))
     .limit(15);
 
-  // Top referrers
-  const topReferrers = await db
+  // Top referrers: mescla por domínio antes de limitar, para a soma ser correta
+  const referrerRows = await db
     .select({
       referrer: pageViews.referrer,
       views: count().as("views"),
@@ -624,26 +651,46 @@ export async function getPageViewStats() {
     .from(pageViews)
     .where(
       and(
-        gte(pageViews.createdAt, sinceStr),
+        inPeriod,
         sql`${pageViews.referrer} is not null and ${pageViews.referrer} != ''`,
       ),
     )
-    .groupBy(pageViews.referrer)
-    .orderBy(desc(count()))
-    .limit(10);
+    .groupBy(pageViews.referrer);
+
+  const viewsByOrigin = new Map<string, number>();
+  for (const { referrer, views } of referrerRows) {
+    if (!referrer) continue;
+    const origin = getReferrerOrigin(referrer);
+    viewsByOrigin.set(origin, (viewsByOrigin.get(origin) ?? 0) + views);
+  }
+  const topReferrers = [...viewsByOrigin]
+    .map(([origin, views]) => ({ origin, views }))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 10);
 
   return {
-    totalViews: totalViews.count,
-    recentViews: recentViews.count,
-    uniqueSessions: uniqueSessions[0]?.count ?? 0,
-    viewsPerDay,
+    totalViews: allTime.views,
+    periodViews: periodTotals.views,
+    uniqueSessions: periodTotals.uniqueSessions,
+    bucket,
+    series,
     topPages,
     topReferrers,
   };
 }
 
-export async function getNewsWithViews(page = 1, limit = 20) {
+export async function getNewsWithViews(
+  page = 1,
+  limit = 20,
+  period: string = DEFAULT_PERIOD,
+) {
   await requireAdmin();
+
+  const since = getPeriodStart(period);
+  const viewsJoin = and(
+    sql`${pageViews.path} = '/noticias/' || ${newsArticles.slug}`,
+    since ? gte(pageViews.createdAt, since) : undefined,
+  );
 
   const offset = (page - 1) * limit;
 
@@ -660,10 +707,7 @@ export async function getNewsWithViews(page = 1, limit = 20) {
       ),
     })
     .from(newsArticles)
-    .innerJoin(
-      pageViews,
-      sql`${pageViews.path} = '/noticias/' || ${newsArticles.slug}`,
-    )
+    .innerJoin(pageViews, viewsJoin)
     .groupBy(newsArticles.id)
     .orderBy(desc(count(pageViews.id)))
     .limit(limit)
@@ -672,10 +716,7 @@ export async function getNewsWithViews(page = 1, limit = 20) {
   const [totalResult] = await db
     .select({ total: sql<number>`count(distinct ${newsArticles.id})` })
     .from(newsArticles)
-    .innerJoin(
-      pageViews,
-      sql`${pageViews.path} = '/noticias/' || ${newsArticles.slug}`,
-    );
+    .innerJoin(pageViews, viewsJoin);
 
   return {
     articles,

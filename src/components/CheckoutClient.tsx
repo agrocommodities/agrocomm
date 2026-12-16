@@ -4,7 +4,6 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  CheckCircle,
   AlertCircle,
   Clock,
   QrCode,
@@ -12,6 +11,7 @@ import {
   Check,
 } from "lucide-react";
 import PaymentBrick from "@/components/PaymentBrick";
+import SubscriptionThankYou from "@/components/SubscriptionThankYou";
 import type { PlanRow } from "@/actions/subscriptions";
 import type { CheckoutPayer } from "@/lib/checkout-payer";
 
@@ -90,22 +90,7 @@ export default function CheckoutClient({
   // Success state
   if (result) {
     if (result.status === "approved") {
-      return (
-        <div className="text-center py-8">
-          <CheckCircle className="w-16 h-16 mx-auto text-green-400 mb-4" />
-          <h2 className="text-2xl font-bold mb-2">Pagamento aprovado!</h2>
-          <p className="text-white/60 mb-6">
-            Sua assinatura do plano {plan.name} est&aacute; ativa.
-          </p>
-          <button
-            type="button"
-            onClick={() => router.push("/ajustes")}
-            className="bg-green-600 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-green-500 transition-colors cursor-pointer"
-          >
-            Ir para ajustes
-          </button>
-        </div>
-      );
+      return <SubscriptionThankYou planName={plan.name} />;
     }
 
     if (result.status === "pending") {

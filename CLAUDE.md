@@ -48,7 +48,8 @@ Organized with feature subfolders: `admin/` and `auth/`. Root-level components a
 
 ### Key Libraries (`src/lib/`)
 - `auth.ts` — JWT access + refresh tokens in HTTP-only cookies; email verification and password reset tokens in DB
-- `password.ts` — password hashing/verification
+- `google-oauth.ts` / `google-account.ts` — Google sign-in (OpenID Connect via `openid-client`) and account linking; rules in README "Autenticação". Never auto-link an active account by e-mail: it requires the password once
+- `password.ts` — password hashing/verification; `password_hash = ""` means a Google-only account (check with `hasPassword`)
 - `email.ts` — email sending via Nodemailer
 - `scraper.ts` + `src/db/scrape.ts` — commodity and news scraping
 - `markdown.ts` — markdown rendering
@@ -104,6 +105,7 @@ Key variables needed for development (see `.env`):
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used only during seeding |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | 64-char hex for server action encryption |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in (optional; without them the buttons are hidden) |
 | `GROQ_TOKEN` | Groq API key for AI tips (optional; without it no tips are generated) |
 | `MAIL_USER` / `MAIL_PASS` / `MAIL_ADDR` | SMTP email sending (optional in dev) |
 

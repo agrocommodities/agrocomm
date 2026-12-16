@@ -75,6 +75,11 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
     color: "text-red-400",
   },
   register: { label: "Cadastro", color: "text-blue-400" },
+  google_linked: { label: "Google vinculado", color: "text-blue-400" },
+  google_unlinked: {
+    label: "Google desvinculado",
+    color: "text-orange-400",
+  },
   logout: { label: "Logout", color: "text-white/50" },
 };
 
@@ -82,6 +87,8 @@ const ACTION_FILTER = [
   { value: "all", label: "Todas as ações" },
   { value: "login_success", label: "Login bem-sucedido" },
   { value: "login_failed", label: "Login falho" },
+  { value: "google_linked", label: "Google vinculado" },
+  { value: "google_unlinked", label: "Google desvinculado" },
   { value: "classified_created", label: "Anúncio criado" },
   { value: "classified_approved", label: "Anúncio aprovado" },
   { value: "classified_rejected", label: "Anúncio rejeitado" },
