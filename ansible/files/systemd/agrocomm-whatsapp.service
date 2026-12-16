@@ -1,0 +1,19 @@
+[Unit]
+Description=AgroComm WhatsApp - Envio diário de cotações aos assinantes
+After=network.target agrocomm.service
+
+[Service]
+Type=oneshot
+User=nginx
+# Mesma precedência do app: .env.production sobrescreve .env
+EnvironmentFile=-/var/www/agrocomm/.env
+EnvironmentFile=-/var/www/agrocomm/.env.production
+# O token vai por stdin para não aparecer na lista de processos. Repetir é
+# seguro: quem já recebeu só recebe de novo se houver cotação nova.
+ExecStart=/bin/sh -c 'printf "Authorization: Bearer %%s" "$$WHATSAPP_TOKEN" | curl -sS -f -o /dev/null --retry 5 --retry-delay 15 --retry-connrefused -X POST -H @- http://127.0.0.1:4000/api/admin/whatsapp'
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=agrocomm-whatsapp

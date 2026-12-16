@@ -154,6 +154,32 @@
         state: started
         daemon_reload: true
 
+    # ── Systemd: whatsapp ────────────────────────────────────────────────
+    - name: Copiar agrocomm-whatsapp.service
+      ansible.builtin.copy:
+        src: files/systemd/agrocomm-whatsapp.service
+        dest: /etc/systemd/system/agrocomm-whatsapp.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Recarregar systemd
+
+    - name: Copiar agrocomm-whatsapp.timer
+      ansible.builtin.copy:
+        src: files/systemd/agrocomm-whatsapp.timer
+        dest: /etc/systemd/system/agrocomm-whatsapp.timer
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Recarregar systemd
+
+    - name: Habilitar timer de WhatsApp
+      ansible.builtin.systemd:
+        name: agrocomm-whatsapp.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
     # ── Systemd: backup do banco ─────────────────────────────────────────
     - name: Criar diretório de backups
       ansible.builtin.file:

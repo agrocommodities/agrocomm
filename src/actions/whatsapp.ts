@@ -14,7 +14,7 @@ import {
   cities,
   states,
 } from "@/db/schema";
-import { eq, desc, and, inArray, sql, count } from "drizzle-orm";
+import { eq, desc, and, inArray, isNull, sql, count } from "drizzle-orm";
 import { getSession, getUserPermissions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -339,11 +339,15 @@ async function _sendQuotesToSubscriber(sub: {
   return result;
 }
 
+/**
+ * Envia ao usuário somente as cotações coletadas depois do último envio
+ * bem-sucedido, para não pagar por mensagens repetidas.
+ */
 async function sendQuotesToUser(user: {
   userId: number;
   name: string;
   phone: string;
-}) {
+}): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
   const followed = await db
     .select({
       productId: userQuoteSubscriptions.productId,
@@ -365,8 +369,26 @@ async function sendQuotesToUser(user: {
     );
 
   if (followed.length === 0) {
-    return { success: false, error: "Nenhuma cotação assinada" };
+    return {
+      success: false,
+      skipped: true,
+      error: "Nenhuma cotação assinada",
+    };
   }
+
+  // subscriberId nulo = envio a usuário do site (não a assinante manual)
+  const [lastSend] = await db
+    .select({ sentAt: whatsappLogs.sentAt })
+    .from(whatsappLogs)
+    .where(
+      and(
+        eq(whatsappLogs.phone, user.phone),
+        eq(whatsappLogs.status, "success"),
+        isNull(whatsappLogs.subscriberId),
+      ),
+    )
+    .orderBy(desc(whatsappLogs.sentAt))
+    .limit(1);
 
   const quotesData: Array<{
     productName: string;
@@ -389,6 +411,7 @@ async function sendQuotesToUser(user: {
         price: quotes.price,
         variation: quotes.variation,
         quoteDate: quotes.quoteDate,
+        createdAt: quotes.createdAt,
         cityName: cities.name,
         stateCode: states.code,
       })
@@ -400,6 +423,11 @@ async function sendQuotesToUser(user: {
       .limit(1);
 
     if (!latestQuote) {
+      continue;
+    }
+
+    // Ambas as datas usam o formato datetime('now') do SQLite (UTC)
+    if (lastSend && latestQuote.createdAt <= lastSend.sentAt) {
       continue;
     }
 
@@ -415,7 +443,7 @@ async function sendQuotesToUser(user: {
   }
 
   if (quotesData.length === 0) {
-    return { success: false, error: "Nenhuma cotação disponível" };
+    return { success: false, skipped: true, error: "Nenhuma cotação nova" };
   }
 
   const latestDate = [...quotesData].sort((a, b) =>
@@ -524,6 +552,7 @@ export async function sendDailyQuotesInternal() {
     phone: string;
     name: string;
     success: boolean;
+    skipped?: boolean;
     error?: string;
   }> = [];
 
@@ -534,14 +563,20 @@ export async function sendDailyQuotesInternal() {
       phone: user.phone ?? "",
       name: user.name,
       success: result.success,
+      skipped: result.skipped,
       error: result.error,
     });
   }
 
-  return {
+  const summary = {
     total: results.length,
     success: results.filter((r) => r.success).length,
-    errors: results.filter((r) => !r.success).length,
-    details: results,
+    skipped: results.filter((r) => r.skipped).length,
+    errors: results.filter((r) => !r.success && !r.skipped).length,
   };
+  console.log(
+    `WhatsApp cotações: ${summary.success} enviadas, ${summary.skipped} sem novidade, ${summary.errors} com erro (total ${summary.total})`,
+  );
+
+  return { ...summary, details: results };
 }

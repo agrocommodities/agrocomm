@@ -1,0 +1,10 @@
+[Unit]
+Description=AgroComm WhatsApp Timer - Cotações 1x ao dia em dias úteis
+
+[Timer]
+# Depois da última coleta do dia (18:00)
+OnCalendar=Mon-Fri *-*-* 18:30:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target

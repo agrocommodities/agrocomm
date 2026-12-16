@@ -141,6 +141,16 @@ journalctl -u agrocomm-bulletins.service -n 50
 pnpm tsx src/db/bulletins.ts
 ```
 
+#### Cotações por WhatsApp (systemd timer)
+
+O `agrocomm-whatsapp.timer` chama `POST /api/admin/whatsapp` às 18:30 em dias úteis, depois da última coleta. Cada usuário recebe apenas as cotações coletadas desde o último envio bem-sucedido; sem cotação nova, nada é enviado. Os assinantes manuais do painel `/admin/whatsapp` continuam sendo enviados pelo botão.
+
+```bash
+systemctl status agrocomm-whatsapp.timer
+journalctl -u agrocomm-whatsapp.service -n 50
+journalctl -u agrocomm.service | grep "WhatsApp cotações"
+```
+
 ### 📬 Formulário de Contato
 - Server Action salva mensagem na tabela `contact_messages`
 - Envio de e-mail via **Nodemailer** (quando SMTP configurado)
@@ -164,7 +174,9 @@ agrocomm/
 │           ├── agrocomm-scraper.service
 │           ├── agrocomm-scraper.timer
 │           ├── agrocomm-bulletins.service
-│           └── agrocomm-bulletins.timer
+│           ├── agrocomm-bulletins.timer
+│           ├── agrocomm-whatsapp.service
+│           └── agrocomm-whatsapp.timer
 ├── drizzle/                   # Migrações geradas pelo drizzle-kit
 ├── scripts/
 │   ├── ansible.sh

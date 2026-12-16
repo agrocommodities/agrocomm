@@ -22,7 +22,7 @@ export PATH=$PATH:/home/nginx/.local/share/pnpm
 NAME=agrocomm
 SERVICE=$NAME.service
 TIMERS=(agrocomm-scraper.timer agrocomm-bulletins.timer agrocomm-backup.timer)
-JOBS=(agrocomm-scraper.service agrocomm-bulletins.service agrocomm-backup.service)
+JOBS=(agrocomm-scraper.service agrocomm-bulletins.service agrocomm-whatsapp.service agrocomm-backup.service)
 # Para onde o GitHub Actions envia o código (o scp-action apaga esta pasta a
 # cada envio, por isso nenhum dado da produção passa por aqui).
 UPLOAD_DIR=${UPLOAD_DIR:-/tmp/$NAME-ci}
