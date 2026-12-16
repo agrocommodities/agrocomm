@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { drizzle } from "drizzle-orm/libsql";
+import { createDb } from "./client";
 import { enqueueTips, runQueueStep } from "../lib/tips-queue";
 
 // Espera maior que esta fica para o servidor, que retoma a fila sozinho
@@ -11,7 +11,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const db = drizzle(process.env.DB_FILE_NAME!);
+  const db = createDb();
   await enqueueTips(db);
 
   while (true) {

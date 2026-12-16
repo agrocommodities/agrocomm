@@ -1,4 +1,4 @@
-import { asc, eq, gte } from "drizzle-orm";
+import { asc, gte } from "drizzle-orm";
 import { db } from "@/db";
 import { aiTipJobs, aiTips } from "@/db/schema";
 import {
@@ -34,15 +34,18 @@ export interface TipDay {
   reason: string;
 }
 
+export type TipStatus = "none" | "queued" | "done" | "failed";
+
 export interface TipView {
   commodity: TipCommodity;
-  /** null: sem histórico suficiente ou ainda na fila */
+  /** null: ver `status` para o motivo */
   tip: TipDetail | null;
   /** Janelas de hoje em diante */
   windows: TipWindow[];
   /** O que foi recomendado em cada dia que já passou */
   past: Record<string, TipDay>;
-  queued: boolean;
+  /** Situação da geração; "none" se a commodity nunca entrou na fila */
+  status: TipStatus;
 }
 
 /** Só lê o banco: nenhum acesso à página chega à Groq */
@@ -55,11 +58,12 @@ export async function getTipViews(): Promise<TipView[]> {
       .where(gte(aiTips.tipDate, addDays(today, -PAST_DAYS)))
       .orderBy(asc(aiTips.tipDate)),
     db
-      .select({ id: aiTipJobs.commodityId })
-      .from(aiTipJobs)
-      .where(eq(aiTipJobs.status, "queued")),
+      .select({ id: aiTipJobs.commodityId, status: aiTipJobs.status })
+      .from(aiTipJobs),
   ]);
-  const queued = new Set(jobs.map((job) => job.id));
+  const statuses = new Map(
+    jobs.map((job) => [job.id, job.status as TipStatus]),
+  );
 
   return TIP_COMMODITIES.map((commodity) => {
     const history = rows.filter((row) => row.commodityId === commodity.id);
@@ -73,7 +77,11 @@ export async function getTipViews(): Promise<TipView[]> {
       }
     }
 
-    const base = { commodity, past, queued: queued.has(commodity.id) };
+    const base = {
+      commodity,
+      past,
+      status: statuses.get(commodity.id) ?? "none",
+    };
     const latest = history.at(-1);
     if (!latest || latest.tipDate < addDays(today, -MAX_TIP_AGE_DAYS)) {
       return { ...base, tip: null, windows: [] };

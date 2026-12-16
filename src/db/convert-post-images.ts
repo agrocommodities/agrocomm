@@ -2,12 +2,12 @@ import "dotenv/config";
 import type { Dirent } from "node:fs";
 import { readdir, rename, stat, unlink } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { drizzle } from "drizzle-orm/libsql";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
+import { createDb } from "./client";
 import { newsArticles } from "./schema";
 
-const db = drizzle(process.env.DB_FILE_NAME!);
+const db = createDb();
 
 const POSTS_DIR = join(process.cwd(), "public", "images", "posts");
 const CONVERTIBLE_EXT = new Set([".jpg", ".jpeg", ".png", ".gif"]);

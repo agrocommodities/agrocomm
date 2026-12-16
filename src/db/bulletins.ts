@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { drizzle } from "drizzle-orm/libsql";
 import { eq, and, sql, desc, asc, gt, gte } from "drizzle-orm";
 import { getQuoteProduct } from "../lib/quote-products";
+import { createDb } from "./client";
 import {
   bulletinSchedules,
   subscriptions,
@@ -28,7 +28,7 @@ import {
 import { expireOverdueSubscriptions } from "../lib/subscription-expiry";
 import { generateUnsubscribeToken } from "../lib/unsubscribe";
 
-const db = drizzle(process.env.DB_FILE_NAME!);
+const db = createDb();
 
 async function shouldSendBulletin(
   bulletinType: string,

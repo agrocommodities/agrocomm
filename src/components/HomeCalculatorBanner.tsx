@@ -31,6 +31,15 @@ const SLIDES = [
       "Encontre oportunidades no campo ou divulgue as vagas da sua empresa.",
     cta: "Explorar vagas",
   },
+  {
+    href: "/dicas",
+    image: "/images/banner/dicas-investimento.webp",
+    title: "Dicas de",
+    accent: "investimento",
+    description:
+      "Confira o calendário de sugestões de IA para comprar, manter ou vender commodities.",
+    cta: "Ver dicas",
+  },
 ];
 
 const AUTOPLAY_MS = 6000;

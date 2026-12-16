@@ -2,9 +2,9 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { drizzle } from "drizzle-orm/libsql";
 import { eq, or, sql } from "drizzle-orm";
 import { hashPassword } from "../lib/password";
+import { createDb } from "./client";
 import {
   products,
   states,
@@ -24,7 +24,7 @@ import {
   geoCities,
 } from "./schema";
 
-const db = drizzle(process.env.DB_FILE_NAME!);
+const db = createDb();
 
 // ── Load states and cities from JSON ──────────────────────────────────────────
 

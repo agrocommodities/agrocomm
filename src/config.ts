@@ -54,7 +54,7 @@ export const navLinks: NavLink[] = [
     ],
   },
   { name: "Chicago", href: "/cotacoes/chicago", icon: BarChart3 },
-  { name: "Dicas IA", href: "/dicas", icon: Sparkles },
+  { name: "Dicas", href: "/dicas", icon: Sparkles },
   { name: "Notícias", href: "/noticias", icon: Newspaper },
   { name: "Classificados", href: "/classificados", icon: ShoppingBag },
   { name: "Vagas", href: "/vagas", icon: Briefcase },

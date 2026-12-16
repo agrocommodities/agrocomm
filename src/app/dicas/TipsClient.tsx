@@ -9,7 +9,7 @@ import {
   type TipMarket,
   type TipWindow,
 } from "@/lib/tip-commodities";
-import type { TipView } from "@/lib/tips-data";
+import type { TipStatus, TipView } from "@/lib/tips-data";
 import TipCalendar from "./TipCalendar";
 import { ACTION_ORDER, ACTION_STYLES, CONFIDENCE } from "./tip-styles";
 
@@ -220,8 +220,17 @@ function Change({ label, value }: { label: string; value: number | null }) {
   );
 }
 
+const EMPTY_MESSAGES: Record<TipStatus, string> = {
+  none: "Esta recomendação ainda não foi gerada. Ela aparece aqui depois da próxima coleta de preços.",
+  queued:
+    "Esta recomendação está na fila e aparece aqui assim que ficar pronta.",
+  failed:
+    "Não foi possível gerar esta recomendação agora. Uma nova tentativa será feita após a próxima coleta de preços.",
+  done: "Ainda não há preços recentes suficientes para uma recomendação. Ela aparece aqui quando o histórico permitir.",
+};
+
 function TipPanel({ view, today }: { view: TipView; today: string }) {
-  const { commodity, tip, windows, past, queued } = view;
+  const { commodity, tip, windows, past, status } = view;
 
   if (!tip) {
     return (
@@ -229,9 +238,7 @@ function TipPanel({ view, today }: { view: TipView; today: string }) {
         <Sprout aria-hidden="true" className="size-8 text-green-300/60" />
         <h2 className="text-lg font-bold">{commodity.label}</h2>
         <p className="max-w-md text-sm leading-relaxed text-white/60">
-          {queued
-            ? "Esta recomendação está na fila e aparece aqui assim que ficar pronta."
-            : "Ainda não há preços recentes suficientes para uma recomendação. Ela aparece aqui quando o histórico permitir."}
+          {EMPTY_MESSAGES[status]}
         </p>
         <Link
           href={commodity.href}
@@ -301,7 +308,7 @@ function TipPanel({ view, today }: { view: TipView; today: string }) {
           <p className="flex items-start gap-2 text-xs text-amber-200">
             <Clock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
             {`Recomendação feita em ${shortDate(tip.tipDate)}.`}
-            {queued && " A atualização está na fila."}
+            {status === "queued" && " A atualização está na fila."}
           </p>
         )}
       </div>

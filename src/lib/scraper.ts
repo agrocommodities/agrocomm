@@ -23,6 +23,17 @@ import { enqueueTips } from "@/lib/tips-queue";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** O log é secundário: não conseguir gravá-lo não pode interromper a coleta */
+async function logScraperRun(
+  entry: typeof scraperLogs.$inferInsert,
+): Promise<void> {
+  try {
+    await db.insert(scraperLogs).values(entry);
+  } catch (err) {
+    console.error("[scraper] Erro ao gravar o log:", err);
+  }
+}
+
 function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1022,7 +1033,7 @@ export async function runFullScrape(options?: {
   const results: ScrapeResult[] = [];
 
   if (!options?.force && shouldSkipToday()) {
-    await db.insert(scraperLogs).values({
+    await logScraperRun({
       status: "skipped",
       quotesInserted: 0,
     });
@@ -1048,7 +1059,7 @@ export async function runFullScrape(options?: {
       const rows = await scraper();
       const inserted = await persistQuotes(rows, source.id, dateStr);
 
-      await db.insert(scraperLogs).values({
+      await logScraperRun({
         sourceId: source.id,
         status: "success",
         quotesInserted: inserted,
@@ -1061,7 +1072,7 @@ export async function runFullScrape(options?: {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      await db.insert(scraperLogs).values({
+      await logScraperRun({
         sourceId: source.id,
         status: "error",
         quotesInserted: 0,

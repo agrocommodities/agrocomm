@@ -2,8 +2,8 @@ import "dotenv/config";
 import * as cheerio from "cheerio";
 import type { Cheerio, CheerioAPI } from "cheerio";
 import type { Element as DomElement } from "domhandler";
-import { drizzle } from "drizzle-orm/libsql";
 import { eq, and, lt, desc, sql } from "drizzle-orm";
+import { createDb } from "./client";
 import {
   quotes,
   sources,
@@ -20,9 +20,20 @@ import { isGovBrUrl, parseGovBrNews } from "../lib/govbr-news";
 import { AUCTION_SCRAPERS } from "../lib/auction-scrapers";
 import { enqueueTips } from "../lib/tips-queue";
 
-const db = drizzle(process.env.DB_FILE_NAME!);
+const db = createDb();
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** O log é secundário: não conseguir gravá-lo não pode interromper a coleta */
+async function logScraperRun(
+  entry: typeof scraperLogs.$inferInsert,
+): Promise<void> {
+  try {
+    await db.insert(scraperLogs).values(entry);
+  } catch (err) {
+    console.error("[scraper] Erro ao gravar o log:", err);
+  }
+}
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -1633,7 +1644,7 @@ async function main() {
 
   if (shouldSkipToday()) {
     console.log("Scraping ignorado: final de semana ou feriado.");
-    await db.insert(scraperLogs).values({
+    await logScraperRun({
       status: "skipped",
       quotesInserted: 0,
     });
@@ -1658,7 +1669,7 @@ async function main() {
       const inserted = await persistQuotes(rows, source.id, dateStr);
       console.log(`[${source.slug}] ${inserted} cotações processadas.`);
 
-      await db.insert(scraperLogs).values({
+      await logScraperRun({
         sourceId: source.id,
         status: "success",
         quotesInserted: inserted,
@@ -1667,7 +1678,7 @@ async function main() {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[${source.slug}] Erro: ${message}`);
       failedSources.push(source.slug);
-      await db.insert(scraperLogs).values({
+      await logScraperRun({
         sourceId: source.id,
         status: "error",
         quotesInserted: 0,
