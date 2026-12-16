@@ -123,6 +123,14 @@ export default function ChicagoClient({ hasActivePlan }: ChicagoClientProps) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const highlightRef = useRef<HTMLDivElement>(null);
 
+  // The mega menu can switch commodities while this page is already open
+  const [lastParam, setLastParam] = useState(commodityParam);
+  if (commodityParam !== lastParam) {
+    setLastParam(commodityParam);
+    setSelectedCommodity(commodityParam);
+    if (commodityParam) setCategory("all");
+  }
+
   const fetchPrices = useCallback(async () => {
     setLoading(true);
     try {

@@ -348,31 +348,104 @@ Em `/ajustes` o usuário pode vincular ou desvincular o Google. Quem se cadastro
 
 Ações registradas em `/admin/logs`: `register` e `login_success` (com `provider: "google"` nos detalhes), `google_linked` e `google_unlinked`.
 
-#### Configuração no Google Cloud
+#### Como obter o `GOOGLE_CLIENT_ID` e o `GOOGLE_CLIENT_SECRET`
 
-1. Em [console.cloud.google.com](https://console.cloud.google.com/), crie ou selecione um projeto.
-2. Em **Google Auth Platform**, configure a tela de consentimento: público **Externo**, domínio autorizado `agrocomm.com.br`, política de privacidade `https://agrocomm.com.br/privacidade` e termos `https://agrocomm.com.br/termos`.
-3. Use apenas os escopos `openid`, `email` e `profile`.
-4. Em **Clientes**, crie um cliente OAuth do tipo **Aplicativo da Web** com estas **URIs de redirecionamento autorizadas**:
+As credenciais são gratuitas e criadas no Google Cloud. Use uma conta do Google da empresa, não uma pessoal: quem perde o acesso a ela perde a administração do login. Os nomes do painel estão em português com o equivalente em inglês entre parênteses e podem variar um pouco.
+
+**1. Criar o projeto**
+
+1. Acesse [console.cloud.google.com](https://console.cloud.google.com/) e aceite os termos, se for o primeiro acesso.
+2. No seletor de projetos, no topo da página, clique em **Novo projeto** (*New project*).
+3. Dê o nome `AgroComm`, clique em **Criar** (*Create*) e confira se ele ficou selecionado no topo.
+
+Não é preciso ativar nenhuma API na biblioteca.
+
+**2. Configurar a tela de consentimento**
+
+1. Abra o [Google Auth Platform](https://console.cloud.google.com/auth/overview) e clique em **Começar** (*Get started*).
+2. Preencha:
+
+   | Campo | Valor |
+   |-------|-------|
+   | Nome do app (*App name*) | `AgroComm` |
+   | E-mail de suporte (*User support email*) | E-mail da conta ou de um Grupo do Google que você administra |
+   | Público-alvo (*Audience*) | **Externo** (*External*). "Interno" só aceita contas da sua organização no Workspace |
+   | Dados de contato (*Contact information*) | E-mail que receberá os avisos do Google sobre o projeto |
+
+3. Aceite a política de dados do usuário e conclua em **Criar** (*Create*).
+4. Em [**Branding**](https://console.cloud.google.com/auth/branding), preencha e salve:
+
+   | Campo | Valor |
+   |-------|-------|
+   | Página inicial (*Home page*) | `https://agrocomm.com.br` |
+   | Política de privacidade (*Privacy policy*) | `https://agrocomm.com.br/privacidade` |
+   | Termos de serviço (*Terms of service*) | `https://agrocomm.com.br/termos` |
+   | Domínios autorizados (*Authorized domains*) | `agrocomm.com.br` |
+
+Em **Acesso a dados** (*Data access*), não adicione escopos além de `openid`, `email` e `profile`, os únicos que o app usa. Escopos sensíveis exigem uma verificação mais demorada do Google.
+
+**3. Criar o cliente OAuth**
+
+1. Abra [**Clientes**](https://console.cloud.google.com/auth/clients) (*Clients*) e clique em **Criar cliente** (*Create client*).
+2. Em tipo de aplicativo, escolha **Aplicativo da Web** (*Web application*) e dê um nome, como `AgroComm Web`.
+3. Deixe **Origens JavaScript autorizadas** (*Authorized JavaScript origins*) vazio: o fluxo acontece todo no servidor.
+4. Em **URIs de redirecionamento autorizados** (*Authorized redirect URIs*), adicione as duas, exatamente assim, sem barra no final:
    - `https://agrocomm.com.br/api/auth/google/callback`
    - `http://localhost:3000/api/auth/google/callback`
-5. Copie as credenciais para o `.env` (local e da VPS):
+5. Clique em **Criar** (*Create*).
+
+**4. Copiar as credenciais**
+
+A janela exibida após a criação mostra os dois valores:
+
+| No painel do Google | Variável | Formato |
+|---------------------|----------|---------|
+| ID do cliente (*Client ID*) | `GOOGLE_CLIENT_ID` | `xxxxxxxx.apps.googleusercontent.com` |
+| Chave secreta do cliente (*Client secret*) | `GOOGLE_CLIENT_SECRET` | `GOCSPX-xxxxxxxx` |
+
+> **O segredo só aparece por inteiro nesse momento.** Copie-o ou baixe o JSON antes de fechar a janela e guarde em um gerenciador de senhas. Depois, o painel mostra apenas os quatro últimos caracteres. Nunca coloque o segredo no Git nem em uma variável `NEXT_PUBLIC_*`.
+
+**5. Configurar o app**
+
+1. Adicione as variáveis ao `.env`, sem espaços em volta do `=`:
 
    ```env
    GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
    GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
    ```
 
-6. Crie a tabela com `pnpm push` (o deploy já faz isso) e reinicie o app.
-7. Em **Público-alvo**, publique o app. Em modo de teste, só os usuários de teste cadastrados conseguem entrar.
+2. **Desenvolvimento:** rode `pnpm push` para criar a tabela `oauth_accounts` e reinicie o `pnpm dev`.
+3. **Produção:** edite o `.env` em `/var/www/agrocomm`, replique as duas linhas no `.env.production` (é ele que o serviço carrega; o deploy o recria a partir do `.env`) e reinicie com `sudo systemctl restart agrocomm`. O deploy já cria a tabela.
 
 Sem as duas variáveis, os botões do Google não aparecem e o restante funciona normalmente. Elas são lidas em tempo de execução, então não precisam entrar no secret `BUILD_ENV`.
+
+**6. Publicar e verificar a marca**
+
+1. Em [**Público-alvo**](https://console.cloud.google.com/auth/audience) (*Audience*), clique em **Publicar app** (*Publish app*) para mudar o status de "Em teste" para "Em produção".
+2. Para exibir o nome e o logotipo do AgroComm na tela do Google, em vez de só o domínio, confirme a propriedade de `agrocomm.com.br` no [Search Console](https://search.google.com/search-console/about) com uma conta que seja proprietária ou editora do projeto.
+3. Em **Branding**, clique em **Verificar marca** (*Verify branding*) e, quando aprovada, em **Publicar marca** (*Publish branding*).
+
+**7. Testar**
+
+1. Abra `http://localhost:3000/login` e clique no botão do Google.
+2. Escolha uma conta. Se o e-mail não tiver cadastro, a conta é criada e a sessão é aberta.
+3. Confira o registro em `/admin/logs` e repita o teste em produção.
+
+#### Trocar o segredo (perda ou vazamento)
+
+1. Em **Clientes**, abra o cliente e clique em **Adicionar chave secreta** (*Add secret*). São permitidas até duas ao mesmo tempo.
+2. Atualize `GOOGLE_CLIENT_SECRET` como no passo 5, reinicie o app e teste o login.
+3. Desative (*Disable*) a chave antiga e depois a exclua. Em caso de vazamento, desative-a imediatamente.
+
+O `GOOGLE_CLIENT_ID` não muda, e os vínculos dos usuários são mantidos.
+
+> O Google exclui clientes OAuth sem uso por seis meses, com aviso por e-mail 30 dias antes. Em geral, dá para restaurá-los em até 30 dias após a exclusão.
 
 #### Problemas comuns
 
 | Sintoma | Causa provável |
 |---------|----------------|
-| `redirect_uri_mismatch` na tela do Google | URI diferente da cadastrada. Em produção ela vem de `NEXT_PUBLIC_APP_URL`; em desenvolvimento é sempre `http://localhost:3000` |
+| `redirect_uri_mismatch` na tela do Google | URI diferente da cadastrada. Em produção ela vem de `NEXT_PUBLIC_APP_URL`; em desenvolvimento é sempre `http://localhost:3000`. Alterações no painel levam de 5 minutos a algumas horas para valer |
 | "Não foi possível concluir o acesso" | Fluxo com mais de 10 min, cookies bloqueados ou segredo incorreto. Detalhes em `journalctl -u agrocomm`, com o prefixo `[google-auth]` |
 | "Não está disponível no momento" | Variáveis ausentes ou servidor sem acesso a `accounts.google.com` |
 
@@ -625,7 +698,7 @@ Hoje o envio principal é de saída (outbound). Ainda assim, configurar webhook 
 |--------------------------------|------------------------------------|--------------------------|
 | `DB_FILE_NAME`                 | Caminho para o arquivo SQLite      | `./drizzle/agrocomm.db`  |
 | `JWT_SECRET`                   | Segredo para assinar os JWTs       | string aleatória longa   |
-| `GOOGLE_CLIENT_ID`             | ID do cliente OAuth do Google (opcional) | `xxx.apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_ID`             | ID do cliente OAuth do Google (opcional; [como obter](#como-obter-o-google_client_id-e-o-google_client_secret)) | `xxx.apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET`         | Segredo do cliente OAuth do Google | `GOCSPX-...`             |
 | `SMTP_HOST`                    | Servidor SMTP para emails          | `smtp.gmail.com`         |
 | `SMTP_PORT`                    | Porta SMTP                         | `587`                    |

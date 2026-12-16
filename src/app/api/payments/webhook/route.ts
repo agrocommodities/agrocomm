@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { subscriptions, payments, subscriptionPlans, users } from "@/db/schema";
 import { getPaymentById } from "@/lib/mercadopago";
+import { activateApprovedPayment } from "@/lib/subscription-activation";
 import {
   sendPaymentSuccessEmail,
   sendPaymentFailedEmail,
@@ -55,9 +56,11 @@ export async function POST(request: NextRequest) {
         .where(eq(payments.mpPaymentId, String(mpPayment.id)))
         .limit(1);
 
+      const isApproved = mpPayment.status === "approved";
+      const mpPayerId = mpPayment.payer?.id ? String(mpPayment.payer.id) : null;
+
       const paymentData = {
         mpPaymentId: String(mpPayment.id),
-        mpStatus: mpPayment.status ?? "unknown",
         amount: mpPayment.transaction_amount ?? 0,
         paymentMethod,
         pixQrCode:
@@ -69,14 +72,21 @@ export async function POST(request: NextRequest) {
         boletoUrl:
           (mpPayment.transaction_details?.external_resource_url as string) ??
           null,
-        paidAt:
-          mpPayment.status === "approved" ? new Date().toISOString() : null,
       };
 
       if (existingPayments.length > 0) {
         await db
           .update(payments)
-          .set(paymentData)
+          // activateApprovedPayment marks it as approved along with the plan
+          .set(
+            isApproved
+              ? paymentData
+              : {
+                  ...paymentData,
+                  mpStatus: mpPayment.status ?? "unknown",
+                  paidAt: null,
+                },
+          )
           .where(eq(payments.id, existingPayments[0].id));
       } else {
         // Find existing subscription
@@ -102,11 +112,9 @@ export async function POST(request: NextRequest) {
             .values({
               userId,
               planId: plan.id,
-              status: mpPayment.status === "approved" ? "active" : "pending",
+              status: "pending",
               period: period as "monthly" | "weekly",
-              mpPayerId: mpPayment.payer?.id
-                ? String(mpPayment.payer.id)
-                : null,
+              mpPayerId,
               currentPeriodStart: now.toISOString(),
               currentPeriodEnd: periodEnd.toISOString(),
             })
@@ -116,31 +124,21 @@ export async function POST(request: NextRequest) {
 
         await db.insert(payments).values({
           ...paymentData,
+          mpStatus: isApproved ? "pending" : (mpPayment.status ?? "unknown"),
           subscriptionId: subId,
           userId,
         });
       }
 
       // Update subscription status based on payment
-      if (mpPayment.status === "approved") {
-        const now = new Date();
-        const periodEnd = new Date(now);
-        if (period === "weekly") {
-          periodEnd.setDate(periodEnd.getDate() + 7);
-        } else {
-          periodEnd.setMonth(periodEnd.getMonth() + 1);
-        }
-
-        await db
-          .update(subscriptions)
-          .set({
-            status: "active",
-            planId: plan.id,
-            currentPeriodStart: now.toISOString(),
-            currentPeriodEnd: periodEnd.toISOString(),
-            updatedAt: now.toISOString(),
-          })
-          .where(eq(subscriptions.userId, userId));
+      if (isApproved) {
+        await activateApprovedPayment({
+          mpPaymentId: String(mpPayment.id),
+          userId: Number(userId),
+          planSlug: plan.slug,
+          period: period === "weekly" ? "weekly" : "monthly",
+          mpPayerId,
+        });
 
         // Send success emails
         const [user] = await db
@@ -166,13 +164,19 @@ export async function POST(request: NextRequest) {
         mpPayment.status === "rejected" ||
         mpPayment.status === "cancelled"
       ) {
+        // A refused plan change must not take away the plan already active
         await db
           .update(subscriptions)
           .set({
             status: "past_due",
             updatedAt: new Date().toISOString(),
           })
-          .where(eq(subscriptions.userId, userId));
+          .where(
+            and(
+              eq(subscriptions.userId, userId),
+              eq(subscriptions.status, "pending"),
+            ),
+          );
 
         const [user] = await db
           .select({ email: users.email, name: users.name })

@@ -52,6 +52,13 @@ html:has(.modal-scroll) {
   scrollbar-gutter: stable;
 }
 
+/* On phones and tablets the mega menu covers the page: only the menu scrolls */
+@media (width < 80rem) {
+  html:has(.mega-menu-open) {
+    overflow: hidden;
+  }
+}
+
 @keyframes slide-up {
   from {
     transform: translateY(100%);

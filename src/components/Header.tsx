@@ -5,8 +5,7 @@ import { getUserSubscription } from "@/actions/subscriptions";
 import { getTotalUnread } from "@/actions/messages";
 import { navLinks } from "@/config";
 import UserMenu from "@/components/UserMenu";
-import NavDropdown from "@/components/NavDropdown";
-import MobileNavDropdown from "@/components/MobileNavDropdown";
+import MegaMenu from "@/components/MegaMenu";
 import MessageIcon from "@/components/MessageIcon";
 import { Crown } from "lucide-react";
 
@@ -40,9 +39,9 @@ export default async function Header() {
 
         {/* Desktop: nav links inline */}
         <nav className="hidden xl:flex items-center gap-6 flex-1">
-          {navLinks.map(({ icon: _, ...l }) =>
-            l.children ? (
-              <NavDropdown key={l.href} link={l} />
+          {navLinks.map((l) =>
+            l.megaMenu ? (
+              <MegaMenu key={l.href} label={l.name} />
             ) : (
               <Link
                 key={l.href}
@@ -78,10 +77,10 @@ export default async function Header() {
 
       {/* Mobile: horizontal scrollable nav (hidden scrollbar) */}
       <nav className="xl:hidden overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex justify-between gap-4 px-4 pb-3 min-w-full w-max">
-          {navLinks.map(({ icon: _, ...l }) =>
-            l.children ? (
-              <MobileNavDropdown key={l.href} link={l} />
+        <div className="flex items-center justify-between gap-4 px-4 pb-3 min-w-full w-max">
+          {navLinks.map((l) =>
+            l.megaMenu ? (
+              <MegaMenu key={l.href} label={l.name} />
             ) : (
               <Link
                 key={l.href}

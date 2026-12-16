@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { subscriptionPlans, subscriptions, payments } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { createPayment, parsePayer } from "@/lib/mercadopago";
+import { activateApprovedPayment } from "@/lib/subscription-activation";
+import { expireOverdueSubscriptions } from "@/lib/subscription-expiry";
 
 export async function POST(request: NextRequest) {
   const session = await getSession();
@@ -58,7 +60,10 @@ export async function POST(request: NextRequest) {
       period: selectedPeriod,
     });
 
-    // Create or update subscription
+    const mpPayerId = mpPayment.payer?.id ? String(mpPayment.payer.id) : null;
+    const isApproved = mpPayment.status === "approved";
+
+    // The subscription stays pending until activateApprovedPayment runs
     const now = new Date();
     const periodEnd = new Date(now);
     if (selectedPeriod === "weekly") {
@@ -67,6 +72,8 @@ export async function POST(request: NextRequest) {
       periodEnd.setMonth(periodEnd.getMonth() + 1);
     }
 
+    await expireOverdueSubscriptions(db);
+
     const [existingSub] = await db
       .select()
       .from(subscriptions)
@@ -74,25 +81,27 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     let subId: number;
-    const subStatus = mpPayment.status === "approved" ? "active" : "pending";
 
     if (existingSub) {
-      await db
-        .update(subscriptions)
-        .set({
-          planId: plan.id,
-          status: subStatus,
-          period: selectedPeriod,
-          mpPayerId: mpPayment.payer?.id ? String(mpPayment.payer.id) : null,
-          currentPeriodStart: now.toISOString(),
-          currentPeriodEnd: periodEnd.toISOString(),
-          grantedByAdmin: 0,
-          grantedBy: null,
-          grantedUntil: null,
-          cancelledAt: null,
-          updatedAt: now.toISOString(),
-        })
-        .where(eq(subscriptions.id, existingSub.id));
+      // An active plan is only replaced once the new payment is approved
+      if (existingSub.status !== "active") {
+        await db
+          .update(subscriptions)
+          .set({
+            planId: plan.id,
+            status: "pending",
+            period: selectedPeriod,
+            mpPayerId,
+            currentPeriodStart: now.toISOString(),
+            currentPeriodEnd: periodEnd.toISOString(),
+            grantedByAdmin: 0,
+            grantedBy: null,
+            grantedUntil: null,
+            cancelledAt: null,
+            updatedAt: now.toISOString(),
+          })
+          .where(eq(subscriptions.id, existingSub.id));
+      }
       subId = existingSub.id;
     } else {
       const [newSub] = await db
@@ -100,9 +109,9 @@ export async function POST(request: NextRequest) {
         .values({
           userId: session.userId,
           planId: plan.id,
-          status: subStatus,
+          status: "pending",
           period: selectedPeriod,
-          mpPayerId: mpPayment.payer?.id ? String(mpPayment.payer.id) : null,
+          mpPayerId,
           currentPeriodStart: now.toISOString(),
           currentPeriodEnd: periodEnd.toISOString(),
         })
@@ -122,7 +131,8 @@ export async function POST(request: NextRequest) {
       subscriptionId: subId,
       userId: session.userId,
       mpPaymentId: String(mpPayment.id),
-      mpStatus: mpPayment.status ?? "pending",
+      // activateApprovedPayment marks it as approved along with the plan
+      mpStatus: isApproved ? "pending" : (mpPayment.status ?? "pending"),
       amount,
       paymentMethod: paymentMethodName,
       pixQrCode:
@@ -134,8 +144,17 @@ export async function POST(request: NextRequest) {
       boletoUrl:
         (mpPayment.transaction_details?.external_resource_url as string) ??
         null,
-      paidAt: mpPayment.status === "approved" ? now.toISOString() : null,
     });
+
+    if (isApproved) {
+      await activateApprovedPayment({
+        mpPaymentId: String(mpPayment.id),
+        userId: session.userId,
+        planSlug: plan.slug,
+        period: selectedPeriod,
+        mpPayerId,
+      });
+    }
 
     return NextResponse.json({
       status: mpPayment.status,

@@ -31,6 +31,7 @@ export async function GET(
         userId: session.userId,
         planSlug: String(metadata.plan_slug),
         period: metadata.period === "weekly" ? "weekly" : "monthly",
+        mpPayerId: payment.payer?.id ? String(payment.payer.id) : null,
       });
     }
 

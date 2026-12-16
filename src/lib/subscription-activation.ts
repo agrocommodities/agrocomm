@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { payments, subscriptionPlans, subscriptions } from "@/db/schema";
 
 /**
- * Ativa a assinatura de um pagamento aprovado sem esperar o webhook.
+ * Aplica à assinatura o plano de um pagamento aprovado. É o único ponto que
+ * troca um plano ativo: até a aprovação, o assinante mantém o plano atual.
  * Só age na primeira vez que o pagamento aparece como aprovado; consultar de
  * novo um pagamento antigo não reativa nem prorroga a assinatura.
  */
@@ -12,11 +13,13 @@ export async function activateApprovedPayment({
   userId,
   planSlug,
   period,
+  mpPayerId,
 }: {
   mpPaymentId: string;
   userId: number;
   planSlug: string;
   period: "monthly" | "weekly";
+  mpPayerId: string | null;
 }): Promise<void> {
   const [plan] = await db
     .select({ id: subscriptionPlans.id })
@@ -52,6 +55,12 @@ export async function activateApprovedPayment({
       .set({
         status: "active",
         planId: plan.id,
+        period,
+        mpPayerId,
+        grantedByAdmin: 0,
+        grantedBy: null,
+        grantedUntil: null,
+        cancelledAt: null,
         currentPeriodStart: now.toISOString(),
         currentPeriodEnd: periodEnd.toISOString(),
         updatedAt: now.toISOString(),
