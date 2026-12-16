@@ -63,6 +63,7 @@ export const users = sqliteTable("users", {
   phoneNationalNumber: text("phone_national_number"), // ex: 11912345678
   phoneE164: text("phone_e164").unique(), // ex: 5511912345678
   phoneVerifiedAt: text("phone_verified_at"),
+  document: text(), // CPF or CNPJ, unmasked (CNPJ may have letters)
   countryId: int("country_id"),
   geoStateId: int("geo_state_id"),
   geoCityId: int("geo_city_id"),

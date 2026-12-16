@@ -9,6 +9,7 @@ import { validateTurnstileToken } from "next-turnstile";
 import { db } from "@/db";
 import { users, emailVerificationTokens } from "@/db/schema";
 import { signSession, SUPER_ADMIN_EMAIL } from "@/lib/auth";
+import { normalizeDocument, validateDocument } from "@/lib/document";
 import { getLockedRoleName, getSelfAssignableRoles } from "@/lib/roles";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { logAction } from "@/lib/moderation";
@@ -223,6 +224,7 @@ export async function updateProfileAction(
     name: string;
     email: string;
     passwordHash?: string;
+    document?: string | null;
     countryId?: number | null;
     geoStateId?: number | null;
     geoCityId?: number | null;
@@ -230,6 +232,16 @@ export async function updateProfileAction(
     name,
     email,
   };
+
+  // Optional CPF/CNPJ; left untouched when the form doesn't send it
+  const documentRaw = formData.get("document");
+  if (documentRaw !== null) {
+    const status = validateDocument(String(documentRaw));
+    if (status.state === "incomplete" || status.state === "invalid") {
+      return { error: `${status.type} inválido. Corrija ou deixe em branco.` };
+    }
+    updates.document = normalizeDocument(String(documentRaw)) || null;
+  }
 
   // Address fields
   const countryIdRaw = formData.get("countryId");

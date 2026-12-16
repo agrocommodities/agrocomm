@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { subscriptionPlans } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { getCheckoutPayer } from "@/lib/checkout-payer";
 import Breadcrumb from "@/components/Breadcrumb";
 import CheckoutClient from "@/components/CheckoutClient";
 import type { Metadata } from "next";
@@ -42,6 +43,9 @@ export default async function CheckoutPage({
 
   if (!plan) redirect("/planos");
 
+  const payer = await getCheckoutPayer(session.userId);
+  if (!payer) redirect("/login");
+
   const period = periodParam === "weekly" ? "weekly" : "monthly";
 
   return (
@@ -54,7 +58,7 @@ export default async function CheckoutPage({
           ]}
         />
         <h1 className="text-2xl font-bold mb-6 mt-1">Finalizar assinatura</h1>
-        <CheckoutClient plan={plan} period={period} />
+        <CheckoutClient plan={plan} period={period} payer={payer} />
       </div>
     </main>
   );

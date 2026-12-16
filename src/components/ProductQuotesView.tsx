@@ -284,12 +284,36 @@ export default function ProductQuotesView({
   const todayRow = selectedCityId
     ? todayQuotes.find((q) => q.cityId === selectedCityId)
     : undefined;
-  const currentSubscriptionKey = todayRow
-    ? `${todayRow.productId}-${todayRow.cityId}`
-    : null;
+  // Uses the product's id so cities without a quote today can be followed too
+  const productId = todayQuotes[0]?.productId;
+  const currentSubscriptionKey =
+    productId && selectedCityId ? `${productId}-${selectedCityId}` : null;
   const isSubscribed = currentSubscriptionKey
     ? (subscriptionStates[currentSubscriptionKey] ?? false)
     : false;
+  const notificationControl =
+    productId && currentSubscriptionKey ? (
+      <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
+        <QuoteNotificationButton
+          productId={productId}
+          cityId={selectedCityId}
+          isSubscribed={isSubscribed}
+          hasSession={hasSession}
+          hasActivePlan={hasEmailBulletinsPlan}
+          className="p-0"
+          iconClassName="w-4 h-4"
+          onToggle={(subscribed) => {
+            setSubscriptionStates((current) => ({
+              ...current,
+              [currentSubscriptionKey]: subscribed,
+            }));
+          }}
+        />
+        <span className="text-[11px] text-white/55">
+          {isSubscribed ? "Notificando" : "Ativar notificações"}
+        </span>
+      </div>
+    ) : null;
 
   const placeLabel = selectedCity
     ? `${selectedCity.name}/${selectedState}`
@@ -543,27 +567,7 @@ export default function ProductQuotesView({
                           {todayRow.city}, {todayRow.state}
                         </span>
                       </p>
-                      <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-2.5 py-1">
-                        <QuoteNotificationButton
-                          productId={todayRow.productId}
-                          cityId={todayRow.cityId}
-                          isSubscribed={isSubscribed}
-                          hasSession={hasSession}
-                          hasActivePlan={hasEmailBulletinsPlan}
-                          className="p-0"
-                          iconClassName="w-4 h-4"
-                          onToggle={(subscribed) => {
-                            if (!currentSubscriptionKey) return;
-                            setSubscriptionStates((current) => ({
-                              ...current,
-                              [currentSubscriptionKey]: subscribed,
-                            }));
-                          }}
-                        />
-                        <span className="text-[11px] text-white/55">
-                          {isSubscribed ? "Notificando" : "Ativar notificações"}
-                        </span>
-                      </div>
+                      {notificationControl}
                     </div>
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <span className="text-xs text-white/30">R$</span>
@@ -609,8 +613,9 @@ export default function ProductQuotesView({
                 </div>
               </section>
             ) : (
-              <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-6 text-center text-sm text-white/40">
-                Sem cotação disponível hoje para esta cidade.
+              <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-6 flex flex-col items-center gap-3 text-center text-sm text-white/40">
+                <p>Sem cotação disponível hoje para esta cidade.</p>
+                {notificationControl}
               </div>
             )}
 

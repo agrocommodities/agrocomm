@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { subscriptionPlans } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { getCheckoutPayer } from "@/lib/checkout-payer";
 import Modal from "@/components/Modal";
 import CheckoutClient from "@/components/CheckoutClient";
 
@@ -39,12 +40,15 @@ export default async function CheckoutModal({
 
   if (!plan) redirect("/planos");
 
+  const payer = await getCheckoutPayer(session.userId);
+  if (!payer) redirect("/login");
+
   const period = periodParam === "weekly" ? "weekly" : "monthly";
 
   return (
     <Modal>
       <h2 className="text-xl font-bold mb-4">Finalizar assinatura</h2>
-      <CheckoutClient plan={plan} period={period} isModal />
+      <CheckoutClient plan={plan} period={period} payer={payer} isModal />
     </Modal>
   );
 }

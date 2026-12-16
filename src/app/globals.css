@@ -33,6 +33,25 @@ select option {
   color: #ffffff;
 }
 
+/* Scrollable area of modals: thin, translucent scrollbar without a track */
+.modal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  overscroll-behavior: contain;
+}
+
+@media (hover: hover) {
+  .modal-scroll:hover {
+    scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+  }
+}
+
+/* Lock the page behind an open modal, so only one scrollbar is visible */
+html:has(.modal-scroll) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 @keyframes slide-up {
   from {
     transform: translateY(100%);

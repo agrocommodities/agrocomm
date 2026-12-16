@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import PaymentBrick from "@/components/PaymentBrick";
 import type { PlanRow } from "@/actions/subscriptions";
+import type { CheckoutPayer } from "@/lib/checkout-payer";
 
 interface CheckoutClientProps {
   plan: PlanRow;
   period: "monthly" | "weekly";
+  payer: CheckoutPayer;
   isModal?: boolean;
 }
 
@@ -31,6 +33,7 @@ type PaymentResult = {
 export default function CheckoutClient({
   plan,
   period,
+  payer,
   isModal,
 }: CheckoutClientProps) {
   const router = useRouter();
@@ -244,6 +247,7 @@ export default function CheckoutClient({
         amount={amount}
         planSlug={plan.slug}
         period={period}
+        payer={payer}
         onPaymentSuccess={handleSuccess}
         onPaymentError={handleError}
       />

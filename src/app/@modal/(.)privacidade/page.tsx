@@ -11,7 +11,7 @@ export default function PrivacidadeModal() {
             Política de Privacidade
           </h2>
           <p className="text-white/50 mt-1 text-sm">
-            Última atualização: 20 de março de 2026
+            Última atualização: 15 de dezembro de 2026
           </p>
         </div>
 
@@ -21,9 +21,11 @@ export default function PrivacidadeModal() {
             Dados que Coletamos
           </h3>
           <p className="text-xs text-white/60 leading-relaxed">
-            Coletamos dados de cadastro (nome, e-mail, senha com hash),
-            informações de classificados (contato, cidade, estado), mensagens de
-            suporte e dados de navegação via Google Analytics.
+            Coletamos dados de cadastro (nome, e-mail, senha com hash), CPF ou
+            CNPJ, número de WhatsApp e localização (país, estado e cidade),
+            opcionais na conta, informações de classificados (contato, cidade,
+            estado), mensagens de suporte e dados de navegação via Google
+            Analytics.
           </p>
         </section>
 
@@ -34,7 +36,8 @@ export default function PrivacidadeModal() {
           </h3>
           <p className="text-xs text-white/60 leading-relaxed">
             Utilizamos seus dados para autenticação, gerenciamento de
-            classificados, envio de notificações e melhoria da plataforma. O
+            classificados, pagamento de assinaturas, envio de notificações e
+            boletins, inclusive por WhatsApp, e melhoria da plataforma. O
             tratamento é fundamentado em consentimento, execução de contrato,
             interesse legítimo e obrigação legal, conforme a LGPD.
           </p>
@@ -48,8 +51,10 @@ export default function PrivacidadeModal() {
           <p className="text-xs text-white/60 leading-relaxed">
             A AgroComm não vende seus dados pessoais. Senhas são armazenadas com
             hash bcrypt, autenticação via JWT e comunicação criptografada via
-            HTTPS. Dados podem ser compartilhados apenas com Google Analytics
-            (anonimizados) ou por obrigação legal.
+            HTTPS. Dados podem ser compartilhados apenas com Mercado Pago (para
+            processar pagamentos, incluindo CPF ou CNPJ), WhatsApp/Meta (para
+            enviar mensagens), Google Analytics (anonimizados) ou por obrigação
+            legal.
           </p>
         </section>
 

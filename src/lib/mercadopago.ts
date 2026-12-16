@@ -71,6 +71,61 @@ export async function createPaymentPreference(
   return result;
 }
 
+export interface PaymentPayer {
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  identification?: { type?: string; number?: string };
+  address?: {
+    zip_code?: string;
+    federal_unit?: string;
+    city?: string;
+    neighborhood?: string;
+    street_name?: string;
+    street_number?: string;
+  };
+}
+
+function pickStrings<K extends string>(
+  source: unknown,
+  keys: readonly K[],
+): Partial<Record<K, string>> | undefined {
+  if (typeof source !== "object" || source === null) return undefined;
+  const values = source as Record<string, unknown>;
+  const picked: Partial<Record<K, string>> = {};
+  for (const key of keys) {
+    const value = values[key];
+    if (typeof value === "string" && value.trim()) {
+      picked[key] = value.trim().slice(0, 256);
+    }
+  }
+  return Object.keys(picked).length > 0 ? picked : undefined;
+}
+
+/** Keeps only the known payer fields from the Payment Brick's form data. */
+export function parsePayer(input: unknown): PaymentPayer {
+  const payer: PaymentPayer = {
+    ...pickStrings(input, ["email", "first_name", "last_name"]),
+  };
+  if (typeof input !== "object" || input === null) return payer;
+
+  const { identification, address } = input as Record<string, unknown>;
+  const parsedIdentification = pickStrings(identification, ["type", "number"]);
+  if (parsedIdentification) payer.identification = parsedIdentification;
+
+  const parsedAddress = pickStrings(address, [
+    "zip_code",
+    "federal_unit",
+    "city",
+    "neighborhood",
+    "street_name",
+    "street_number",
+  ]);
+  if (parsedAddress) payer.address = parsedAddress;
+
+  return payer;
+}
+
 interface CreatePaymentParams {
   amount: number;
   description: string;
@@ -78,6 +133,7 @@ interface CreatePaymentParams {
   token?: string;
   installments?: number;
   issuerId?: string;
+  payer: PaymentPayer;
   userEmail: string;
   userId: number;
   planSlug: string;
@@ -94,7 +150,8 @@ export async function createPayment(params: CreatePaymentParams) {
     description: params.description,
     payment_method_id: params.paymentMethodId,
     payer: {
-      email: params.userEmail,
+      ...params.payer,
+      email: params.payer.email ?? params.userEmail,
     },
     metadata: {
       user_id: params.userId,

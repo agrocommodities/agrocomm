@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { subscriptionPlans, subscriptions, payments } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { createPayment } from "@/lib/mercadopago";
+import { createPayment, parsePayer } from "@/lib/mercadopago";
 
 export async function POST(request: NextRequest) {
   const session = await getSession();
@@ -12,8 +12,15 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { planSlug, period, paymentMethodId, token, installments, issuerId } =
-    body;
+  const {
+    planSlug,
+    period,
+    paymentMethodId,
+    token,
+    installments,
+    issuerId,
+    payer,
+  } = body;
 
   if (!planSlug || !paymentMethodId) {
     return NextResponse.json({ error: "Dados incompletos" }, { status: 400 });
@@ -44,6 +51,7 @@ export async function POST(request: NextRequest) {
       token,
       installments: installments || 1,
       issuerId,
+      payer: parsePayer(payer),
       userEmail: session.email,
       userId: session.userId,
       planSlug: plan.slug,

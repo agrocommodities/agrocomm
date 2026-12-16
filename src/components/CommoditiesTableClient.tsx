@@ -243,7 +243,7 @@ export default function CommoditiesTableClient({
                     </div>
                   </th>
                 ))}
-                <th className="py-3 w-8" />
+                <th className="py-3 w-8 sticky right-0 bg-[#434f3e] md:static md:bg-transparent" />
               </tr>
             </thead>
             <tbody>
@@ -280,7 +280,7 @@ export default function CommoditiesTableClient({
                     <td className="px-2 md:px-5 py-3 text-right whitespace-nowrap">
                       <VariationBadge value={row.variation} />
                     </td>
-                    <td className="px-1 py-3 text-center">
+                    <td className="px-1 py-3 text-center sticky right-0 bg-[#434f3e] md:static md:bg-transparent">
                       <QuoteNotificationButton
                         productId={row.productId}
                         cityId={row.cityId}
@@ -315,7 +315,7 @@ export default function CommoditiesTableClient({
             role="dialog"
             aria-modal="true"
             aria-label={selected.productName}
-            className="relative z-10 w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[85vh] overflow-y-auto bg-[#1a2218] sm:border sm:border-white/10 sm:rounded-2xl shadow-2xl sm:mx-4"
+            className="modal-scroll relative z-10 w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[85vh] overflow-y-auto bg-[#1a2218] sm:border sm:border-white/10 sm:rounded-2xl shadow-2xl sm:mx-4"
           >
             {/* Modal header */}
             <div className="flex items-start justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-white/10">

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { updateProfileAction } from "@/actions/auth";
 import {
+  removeWhatsAppPhoneAction,
   requestWhatsAppPhoneOtpAction,
   verifyWhatsAppPhoneOtpAction,
 } from "@/actions/phone-verification";
@@ -26,6 +27,7 @@ import {
   MessageCircle,
   UserRound,
 } from "lucide-react";
+import DocumentField from "@/components/auth/DocumentField";
 import SettingsSection from "@/components/SettingsSection";
 
 interface Props {
@@ -35,6 +37,7 @@ interface Props {
   defaultPhoneNationalNumber: string | null;
   defaultPhoneE164: string | null;
   defaultPhoneVerifiedAt: string | null;
+  defaultDocument: string | null;
   defaultCountryId: number | null;
   defaultGeoStateId: number | null;
   defaultGeoCityId: number | null;
@@ -69,6 +72,7 @@ export default function SettingsForm({
   defaultPhoneNationalNumber,
   defaultPhoneE164,
   defaultPhoneVerifiedAt,
+  defaultDocument,
   defaultCountryId,
   defaultGeoStateId,
   defaultGeoCityId,
@@ -76,6 +80,7 @@ export default function SettingsForm({
   const [state, action, pending] = useActionState(updateProfileAction, null);
   const [sendingOtp, startSendingOtp] = useTransition();
   const [verifyingOtp, startVerifyingOtp] = useTransition();
+  const [removingPhone, startRemovingPhone] = useTransition();
 
   const [countries, setCountries] = useState<GeoCountry[]>([]);
   const [geoStates, setGeoStates] = useState<GeoState[]>([]);
@@ -106,6 +111,8 @@ export default function SettingsForm({
   const [verifiedPhoneE164, setVerifiedPhoneE164] = useState<string | null>(
     defaultPhoneVerifiedAt && defaultPhoneE164 ? defaultPhoneE164 : null,
   );
+
+  const [hasSavedPhone, setHasSavedPhone] = useState(Boolean(defaultPhoneE164));
 
   const [countryId, setCountryId] = useState<number | null>(defaultCountryId);
   const [geoStateId, setGeoStateId] = useState<number | null>(
@@ -283,8 +290,35 @@ export default function SettingsForm({
       }
 
       setVerifiedPhoneE164(phoneValidation.e164);
+      setHasSavedPhone(true);
       setOtpVisible(false);
       setOtpCode("");
+      setOtpError(null);
+      setOtpInfo(result.message);
+    });
+  }
+
+  function handleRemovePhone() {
+    if (
+      !confirm(
+        "Remover o número de WhatsApp da sua conta? Você deixará de receber boletins por WhatsApp.",
+      )
+    )
+      return;
+
+    startRemovingPhone(async () => {
+      const result = await removeWhatsAppPhoneAction();
+      if (!result.success) {
+        setOtpError(result.error);
+        return;
+      }
+
+      setHasSavedPhone(false);
+      setVerifiedPhoneE164(null);
+      setAreaCode("");
+      setLocalNumber("");
+      setOtpRequestedFor(null);
+      setAutoOtpAttemptedFor(null);
       setOtpError(null);
       setOtpInfo(result.message);
     });
@@ -326,6 +360,11 @@ export default function SettingsForm({
               className={inputClass}
             />
           </div>
+
+          <DocumentField
+            defaultValue={defaultDocument}
+            className={inputClass}
+          />
         </div>
       </SettingsSection>
 
@@ -531,6 +570,17 @@ export default function SettingsForm({
             O código de confirmação é enviado automaticamente quando o número
             fica válido.
           </p>
+        )}
+
+        {hasSavedPhone && (
+          <button
+            type="button"
+            onClick={handleRemovePhone}
+            disabled={removingPhone || sendingOtp || verifyingOtp}
+            className="self-start text-sm text-red-400 hover:text-red-300 disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            {removingPhone ? "Removendo…" : "Remover número"}
+          </button>
         )}
 
         {sendingOtp && (

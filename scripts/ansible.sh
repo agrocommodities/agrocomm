@@ -15,6 +15,9 @@ command -v ansible-playbook >/dev/null 2>&1 || {
 
 cd "$ANSIBLE_DIR"
 
+# Silencia só o aviso de DSA obsoleto, que vem do próprio Ansible
+export PYTHONWARNINGS="${PYTHONWARNINGS:+$PYTHONWARNINGS,}ignore:DSA is deprecated"
+
 ansible-playbook -i inventory.ini playbook.yml "$@"
 
 cd "$OLD_PWD"

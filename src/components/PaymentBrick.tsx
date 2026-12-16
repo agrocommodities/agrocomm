@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { CheckoutPayer } from "@/lib/checkout-payer";
 
 declare global {
   interface Window {
@@ -25,6 +26,7 @@ interface PaymentBrickProps {
   amount: number;
   planSlug: string;
   period: "monthly" | "weekly";
+  payer: CheckoutPayer;
   onPaymentSuccess: (data: {
     status: string;
     paymentId: number | string;
@@ -39,6 +41,7 @@ export default function PaymentBrick({
   amount,
   planSlug,
   period,
+  payer,
   onPaymentSuccess,
   onPaymentError,
 }: PaymentBrickProps) {
@@ -67,7 +70,7 @@ export default function PaymentBrick({
         .create("payment", "paymentBrick_container", {
           initialization: {
             amount,
-            payer: { email: "" },
+            payer,
           },
           customization: {
             visual: {
@@ -111,6 +114,7 @@ export default function PaymentBrick({
                     token: formData.token,
                     installments: formData.installments,
                     issuerId: formData.issuer_id,
+                    payer: formData.payer,
                   }),
                 });
 
@@ -137,7 +141,7 @@ export default function PaymentBrick({
     };
 
     document.head.appendChild(script);
-  }, [amount, planSlug, period, onPaymentSuccess, onPaymentError]);
+  }, [amount, planSlug, period, payer, onPaymentSuccess, onPaymentError]);
 
   return (
     <div ref={containerRef}>

@@ -31,6 +31,7 @@ export default async function AjustesPage() {
       phoneNationalNumber: users.phoneNationalNumber,
       phoneE164: users.phoneE164,
       phoneVerifiedAt: users.phoneVerifiedAt,
+      document: users.document,
       countryId: users.countryId,
       geoStateId: users.geoStateId,
       geoCityId: users.geoCityId,
@@ -87,6 +88,7 @@ export default async function AjustesPage() {
             defaultPhoneNationalNumber={user?.phoneNationalNumber ?? null}
             defaultPhoneE164={user?.phoneE164 ?? null}
             defaultPhoneVerifiedAt={user?.phoneVerifiedAt ?? null}
+            defaultDocument={user?.document ?? null}
             defaultCountryId={user?.countryId ?? null}
             defaultGeoStateId={user?.geoStateId ?? null}
             defaultGeoCityId={user?.geoCityId ?? null}

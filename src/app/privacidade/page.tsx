@@ -22,7 +22,7 @@ export default function PrivacidadePage() {
           Política de Privacidade
         </h1>
         <p className="text-white/50 mt-2 text-sm">
-          Última atualização: 20 de março de 2026
+          Última atualização: 15 de dezembro de 2026
         </p>
       </div>
 
@@ -52,6 +52,36 @@ export default function PrivacidadePage() {
               <p>
                 Nome, e-mail e senha (armazenada com hash seguro) fornecidos ao
                 criar uma conta.
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-white/90 mb-1">
+                CPF ou CNPJ (opcional)
+              </p>
+              <p>
+                Informado por você nos ajustes da conta, se desejar, ou no
+                formulário de pagamento ao assinar um plano. O documento salvo
+                na conta pode ser alterado ou removido a qualquer momento nos
+                ajustes.
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-white/90 mb-1">
+                Número de WhatsApp (opcional)
+              </p>
+              <p>
+                Informado nos ajustes da conta e confirmado por um código
+                enviado pelo WhatsApp. Pode ser alterado ou removido da conta a
+                qualquer momento nos ajustes.
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-white/90 mb-1">
+                Localização do perfil (opcional)
+              </p>
+              <p>
+                País, estado e cidade selecionados por você nos ajustes da
+                conta. Podem ser alterados ou removidos a qualquer momento.
               </p>
             </div>
             <div>
@@ -94,6 +124,15 @@ export default function PrivacidadePage() {
             <li>
               Possibilitar a publicação e gerenciamento de classificados
               agrícolas
+            </li>
+            <li>
+              Processar pagamentos de assinaturas e preencher automaticamente o
+              formulário de pagamento, inclusive com o CPF ou CNPJ, o estado e a
+              cidade do perfil, se informados
+            </li>
+            <li>
+              Confirmar seu número de WhatsApp e enviar por ele boletins de
+              cotações, quando contratados
             </li>
             <li>Responder a mensagens enviadas pelo formulário de contato</li>
             <li>
@@ -145,6 +184,16 @@ export default function PrivacidadePage() {
             seguintes casos:
           </p>
           <ul className="list-disc pl-5 space-y-1">
+            <li>
+              <strong className="text-white/90">Mercado Pago</strong> — dados
+              necessários para processar o pagamento de assinaturas, como nome,
+              e-mail, CPF ou CNPJ e endereço, conforme a forma de pagamento
+            </li>
+            <li>
+              <strong className="text-white/90">WhatsApp (Meta)</strong> — seu
+              número, seu nome e o conteúdo das mensagens, para envio de códigos
+              de confirmação e boletins de cotações
+            </li>
             <li>
               <strong className="text-white/90">Google Analytics</strong> —
               dados anonimizados de navegação para análise de uso

@@ -1,127 +1,49 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Check, Copy, Link2, Loader2 } from "lucide-react";
 import {
   createSharedCalculation,
   type SharedCalculatorData,
-  type SharedCalculatorField,
 } from "@/actions/shared-calculations";
 
-type Props = {
-  initialData?: SharedCalculatorData | null;
-};
+type Props = { data: SharedCalculatorData };
 
-function getFieldLabel(element: HTMLInputElement | HTMLSelectElement): string {
-  const label = element.closest("label");
-  const title = label?.querySelector("span");
-  return title?.textContent?.trim() ?? "";
-}
-
-function setNativeValue(
-  element: HTMLInputElement | HTMLSelectElement,
-  value: string,
-) {
-  if (element.value === value) return;
-
-  const prototype =
-    element instanceof HTMLInputElement
-      ? HTMLInputElement.prototype
-      : HTMLSelectElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
-  setter?.call(element, value);
-  element.dispatchEvent(new Event("input", { bubbles: true }));
-  element.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-export default function ShareCalculatorControls({ initialData }: Props) {
+export default function ShareCalculatorControls({ data }: Props) {
   const [isPending, startTransition] = useTransition();
-  const [shareUrl, setShareUrl] = useState("");
+  const [shared, setShared] = useState<{ url: string; key: string } | null>(
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!initialData?.fields.length) return;
-
-    let frame = 0;
-    let attempts = 0;
-
-    const restoreFields = () => {
-      const root = document.querySelector<HTMLElement>(
-        "[data-calculator-root]",
-      );
-      if (!root) return;
-
-      const elements = Array.from(
-        root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-          "input, select",
-        ),
-      );
-
-      for (const field of initialData.fields) {
-        const element = elements.find(
-          (candidate) =>
-            getFieldLabel(candidate) === field.label &&
-            (candidate instanceof HTMLInputElement ? "input" : "select") ===
-              field.type,
-        );
-        if (element) setNativeValue(element, field.value);
-      }
-
-      attempts += 1;
-      if (attempts < 6) {
-        frame = window.requestAnimationFrame(restoreFields);
-      }
-    };
-
-    frame = window.requestAnimationFrame(restoreFields);
-    return () => window.cancelAnimationFrame(frame);
-  }, [initialData]);
-
-  function collectData(): SharedCalculatorData {
-    const root = document.querySelector<HTMLElement>("[data-calculator-root]");
-    if (!root) throw new Error("Calculadora não encontrada.");
-
-    const fields: SharedCalculatorField[] = Array.from(
-      root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-        "input, select",
-      ),
-    )
-      .map((element) => ({
-        label: getFieldLabel(element),
-        value: element.value,
-        type:
-          element instanceof HTMLInputElement
-            ? ("input" as const)
-            : ("select" as const),
-      }))
-      .filter((field) => field.label.length > 0);
-
-    return { fields };
-  }
+  const dataKey = JSON.stringify(data);
+  const isOutdated = shared !== null && shared.key !== dataKey;
 
   function handleCreateLink() {
     setError("");
     startTransition(async () => {
       try {
-        const result = await createSharedCalculation(collectData());
-        setShareUrl(
-          `${window.location.origin}/ferramentas/calculadora-pecuaria/${result.uuid}`,
-        );
-      } catch (cause) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Não foi possível criar o link de compartilhamento.",
-        );
+        const { uuid } = await createSharedCalculation(data);
+        setShared({
+          url: `${window.location.origin}/ferramentas/calculadora-pecuaria/${uuid}`,
+          key: dataKey,
+        });
+      } catch {
+        setError("Não foi possível criar o link. Tente novamente.");
       }
     });
   }
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    if (!shared) return;
+    setError("");
+    try {
+      await navigator.clipboard.writeText(shared.url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Não foi possível copiar. Selecione o link e copie.");
+    }
   }
 
   return (
@@ -132,8 +54,8 @@ export default function ShareCalculatorControls({ initialData }: Props) {
             <Link2 className="size-4 text-green-400" />
             Compartilhar simulação
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Crie um link permanente com todos os dados atualmente preenchidos.
+          <p className="mt-1 text-xs leading-relaxed text-white/60">
+            Crie um link permanente com todos os dados e preços desta simulação.
           </p>
         </div>
         <button
@@ -151,11 +73,13 @@ export default function ShareCalculatorControls({ initialData }: Props) {
         </button>
       </div>
 
-      {shareUrl && (
+      {shared && !isOutdated && (
         <div className="mt-4 flex min-w-0 flex-col gap-2 sm:flex-row">
           <input
             readOnly
-            value={shareUrl}
+            aria-label="Link da simulação"
+            value={shared.url}
+            onFocus={(event) => event.target.select()}
             className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white/70 outline-none"
           />
           <button
@@ -173,7 +97,18 @@ export default function ShareCalculatorControls({ initialData }: Props) {
         </div>
       )}
 
-      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      {isOutdated && (
+        <p className="mt-3 text-sm text-amber-100">
+          Os dados mudaram depois do último link. Crie outro para compartilhar
+          esta versão.
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-300">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

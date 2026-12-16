@@ -275,3 +275,26 @@ export async function verifyWhatsAppPhoneOtpAction(
     message: "Telefone confirmado e salvo com sucesso.",
   };
 }
+
+export async function removeWhatsAppPhoneAction(): Promise<OtpActionResult> {
+  const session = await getSession();
+  if (!session) return { success: false, error: "Não autenticado." };
+
+  // Codes go too: they store the number, and a pending one could save it again
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(phoneVerificationCodes)
+      .where(eq(phoneVerificationCodes.userId, session.userId));
+    await tx
+      .update(users)
+      .set({
+        phoneCountryCode: null,
+        phoneNationalNumber: null,
+        phoneE164: null,
+        phoneVerifiedAt: null,
+      })
+      .where(eq(users.id, session.userId));
+  });
+
+  return { success: true, message: "Número removido da sua conta." };
+}

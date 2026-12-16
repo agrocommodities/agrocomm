@@ -1,969 +1,615 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import type { SharedCalculatorData } from "@/actions/shared-calculations";
+import { ProjectionChart, SystemComparison } from "./CalculatorCharts";
+import { Card, NumberField, SelectField } from "./CalculatorFields";
+import { decimal, money } from "./calculator-format";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  buildProjection,
+  type CalculatorState,
+  calculate,
+  createDefaultState,
+  deserializeState,
+  getCityOptions,
+  getPurchaseKind,
+  getSystem,
+  MATRIX_MONTHS,
+  MAX_MONTHS,
+  type NumericKey,
+  PURCHASE_KEYS,
+  type QuoteOption,
+  resolveArroba,
+  SYSTEMS,
+  type SystemId,
+  type SystemSettings,
+  serializeState,
+} from "./calculator-model";
+import { CostBreakdown, PriceScenarios, ResultSummary } from "./ResultSummary";
+import ShareCalculatorControls from "./ShareCalculatorControls";
 
-type SystemId =
-  | "cria-bezerro"
-  | "cria-novilho"
-  | "cria-abate"
-  | "recria-vivo"
-  | "recria-abate"
-  | "engorda-vivo"
-  | "engorda-abate";
-type SaleChannel = "leilao" | "pecuarista";
-
-type QuoteOption = {
-  label: string;
-  productSlug: string;
-  city: string;
-  state: string;
-  price: number;
+type Props = {
+  quotes: QuoteOption[];
+  initialData?: SharedCalculatorData;
 };
 
-type Props = { quotes: QuoteOption[] };
-
-type SystemDefinition = {
-  id: SystemId;
+type FieldConfig = {
+  key: NumericKey;
   label: string;
-  group: "Cria" | "Recria" | "Engorda";
-  liveSale: boolean;
-  months: number;
-  maleExitWeight: number;
-  femaleExitWeight: number;
-  freightCapacity: number;
-  purchaseKind: "matrizes" | "bezerros" | "novilhos" | "magros";
-  description: string;
+  suffix: string;
+  step?: number;
+  max?: number;
 };
 
-type Result = {
-  id: SystemId;
-  label: string;
-  revenue: number;
-  totalCosts: number;
-  profit: number;
-  margin: number;
-  monthlyProfit: number;
-};
+const SYSTEM_GROUPS = ["Cria", "Recria", "Engorda"] as const;
+const PRICE_CHANGES = [-20, -10, 0, 10, 20];
 
-const SYSTEMS: SystemDefinition[] = [
+const PURCHASE_FIELDS: FieldConfig[] = [
   {
-    id: "cria-bezerro",
-    label: "Cria para venda como bezerro",
-    group: "Cria",
-    liveSale: true,
-    months: 17,
-    maleExitWeight: 210,
-    femaleExitWeight: 190,
-    freightCapacity: 25,
-    purchaseKind: "matrizes",
-    description:
-      "Gestação mais criação até a desmama, com venda em leilão ou para pecuarista.",
+    key: "purchaseMatrices",
+    label: "Compra de matrizes",
+    suffix: "R$/cabeça",
+    step: 50,
   },
   {
-    id: "cria-novilho",
-    label: "Cria para venda como novilho/novilha",
-    group: "Cria",
-    liveSale: true,
-    months: 33,
-    maleExitWeight: 420,
-    femaleExitWeight: 360,
-    freightCapacity: 20,
-    purchaseKind: "matrizes",
-    description: "Gestação mais 24 meses até a venda como novilho ou novilha.",
+    key: "purchaseCalves",
+    label: "Compra de bezerros/bezerras",
+    suffix: "R$/cabeça",
+    step: 50,
   },
   {
-    id: "cria-abate",
-    label: "Cria até o abate final",
-    group: "Cria",
-    liveSale: false,
-    months: 45,
-    maleExitWeight: 540,
-    femaleExitWeight: 450,
-    freightCapacity: 18,
-    purchaseKind: "matrizes",
-    description: "Gestação mais 36 meses até a venda final para abate.",
+    key: "purchaseYoung",
+    label: "Compra de novilhos/novilhas",
+    suffix: "R$/cabeça",
+    step: 50,
   },
   {
-    id: "recria-vivo",
-    label: "Recria para venda de gado vivo",
-    group: "Recria",
-    liveSale: true,
-    months: 18,
-    maleExitWeight: 420,
-    femaleExitWeight: 360,
-    freightCapacity: 20,
-    purchaseKind: "bezerros",
-    description:
-      "Compra de bezerros e bezerras para venda como boi, vaca ou garrote.",
-  },
-  {
-    id: "recria-abate",
-    label: "Recria para abate",
-    group: "Recria",
-    liveSale: false,
-    months: 24,
-    maleExitWeight: 520,
-    femaleExitWeight: 440,
-    freightCapacity: 18,
-    purchaseKind: "bezerros",
-    description: "Compra de bezerros e bezerras e terminação até o abate.",
-  },
-  {
-    id: "engorda-vivo",
-    label: "Engorda para venda de gado vivo",
-    group: "Engorda",
-    liveSale: true,
-    months: 8,
-    maleExitWeight: 520,
-    femaleExitWeight: 450,
-    freightCapacity: 18,
-    purchaseKind: "magros",
-    description:
-      "Compra de boi/vaca ou novilho/novilha magros para venda gordos.",
-  },
-  {
-    id: "engorda-abate",
-    label: "Engorda para abate",
-    group: "Engorda",
-    liveSale: false,
-    months: 8,
-    maleExitWeight: 540,
-    femaleExitWeight: 460,
-    freightCapacity: 18,
-    purchaseKind: "magros",
-    description: "Compra de gado magro e venda final ao frigorífico.",
+    key: "purchaseLeanAdult",
+    label: "Compra de gado magro",
+    suffix: "R$/cabeça",
+    step: 50,
   },
 ];
 
-const money = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-  maximumFractionDigits: 0,
-});
-const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
-
-function Field({
-  label,
-  value,
-  onChange,
-  suffix,
-  min = 0,
-  max,
-  step = 1,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  suffix?: string;
-  min?: number;
-  max?: number;
-  step?: number;
-}) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-xs font-medium text-white/55">{label}</span>
-      <div className="relative min-w-0">
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value) || 0)}
-          className="w-full min-w-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 pr-14 text-sm outline-none focus:border-green-500/50"
-        />
-        {suffix && (
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-white/35">
-            {suffix}
-          </span>
-        )}
-      </div>
-    </label>
-  );
-}
-
-export default function SistemasProdutivosCalculatorV3({ quotes }: Props) {
-  const [systemId, setSystemId] = useState<SystemId>("cria-bezerro");
-  const [saleChannel, setSaleChannel] = useState<SaleChannel>("leilao");
-  const [quantity, setQuantity] = useState(100);
-  const [femalePercent, setFemalePercent] = useState(54);
-  const [birthRate, setBirthRate] = useState(80);
-  const [mortality, setMortality] = useState(3);
-  const [months, setMonths] = useState(17);
-  const [maleExitWeight, setMaleExitWeight] = useState(210);
-  const [femaleExitWeight, setFemaleExitWeight] = useState(190);
-  const [livePriceMale, setLivePriceMale] = useState(12);
-  const [livePriceFemale, setLivePriceFemale] = useState(10.5);
-  const [cityKey, setCityKey] = useState("");
-  const [maleYield, setMaleYield] = useState(51);
-  const [femaleYield, setFemaleYield] = useState(48);
-
-  const [saltDailyKg, setSaltDailyKg] = useState(0.3);
-  const [saltBagKg, setSaltBagKg] = useState(40);
-  const [saltBagPrice, setSaltBagPrice] = useState(70);
-  const [veterinarianMonthly, setVeterinarianMonthly] = useState(4800);
-  const [workerMonthly, setWorkerMonthly] = useState(2000);
-  const [vaccineDosePrice, setVaccineDosePrice] = useState(7);
-  const [vaccineDoses, setVaccineDoses] = useState(1);
-  const [dewormerDosePrice, setDewormerDosePrice] = useState(10);
-  const [dewormerDoses, setDewormerDoses] = useState(1);
-  const [otherMonthlyCosts, setOtherMonthlyCosts] = useState(0);
-  const [fixedCosts, setFixedCosts] = useState(0);
-
-  const [purchaseMatrices, setPurchaseMatrices] = useState(0);
-  const [purchaseCalves, setPurchaseCalves] = useState(0);
-  const [purchaseYoung, setPurchaseYoung] = useState(0);
-  const [purchaseLeanAdult, setPurchaseLeanAdult] = useState(0);
-
-  const [freightPerTruck, setFreightPerTruck] = useState(300);
-  const [auctionCommission, setAuctionCommission] = useState(3);
-  const [brokerCommission, setBrokerCommission] = useState(2);
-  const [invoiceTax, setInvoiceTax] = useState(1);
-
-  const selected = SYSTEMS.find((item) => item.id === systemId) ?? SYSTEMS[0];
-  const malePercent = 100 - femalePercent;
-
-  const cityOptions = useMemo(() => {
-    const map = new Map<string, { city: string; state: string }>();
-    for (const quote of quotes) {
-      if (quote.productSlug !== "boi-gordo") continue;
-      map.set(`${quote.city}|${quote.state}`, {
-        city: quote.city,
-        state: quote.state,
-      });
-    }
-    return Array.from(map.entries()).map(([key, value]) => ({ key, ...value }));
-  }, [quotes]);
-
-  const effectiveCityKey = cityKey || cityOptions[0]?.key || "";
-  const [selectedCity, selectedState] = effectiveCityKey.split("|");
-  const boiQuote = quotes.find(
-    (item) =>
-      item.productSlug === "boi-gordo" &&
-      item.city === selectedCity &&
-      item.state === selectedState,
-  );
-  const vacaQuote = quotes.find(
-    (item) =>
-      item.productSlug === "vaca-gorda" &&
-      item.city === selectedCity &&
-      item.state === selectedState,
-  );
-  const maleArroba = boiQuote?.price ?? 300;
-  const femaleArroba = vacaQuote?.price ?? maleArroba * 0.9;
-
-  function selectSystem(id: SystemId) {
-    const next = SYSTEMS.find((item) => item.id === id) ?? SYSTEMS[0];
-    setSystemId(id);
-    setMonths(next.months);
-    setMaleExitWeight(next.maleExitWeight);
-    setFemaleExitWeight(next.femaleExitWeight);
-  }
-
-  const purchaseUnitCost = useCallback(
-    (kind: SystemDefinition["purchaseKind"]) => {
-      if (kind === "matrizes") return purchaseMatrices;
-      if (kind === "bezerros") return purchaseCalves;
-      if (kind === "novilhos") return purchaseYoung;
-      return purchaseLeanAdult;
-    },
-    [purchaseMatrices, purchaseCalves, purchaseYoung, purchaseLeanAdult],
-  );
-
-  const calculations = useMemo(() => {
-    const calculate = (system: SystemDefinition): Result => {
-      const active = system.id === systemId;
-      const localMonths = active ? months : system.months;
-      const localMaleWeight = active ? maleExitWeight : system.maleExitWeight;
-      const localFemaleWeight = active
-        ? femaleExitWeight
-        : system.femaleExitWeight;
-      const breedingBase =
-        system.group === "Cria" ? quantity * (birthRate / 100) : quantity;
-      const sold = breedingBase * (1 - mortality / 100);
-      const females = sold * (femalePercent / 100);
-      const males = sold - females;
-
-      const saltMonthly =
-        ((saltDailyKg * breedingBase * 30) / Math.max(1, saltBagKg)) *
-        saltBagPrice;
-      const recurring =
-        saltMonthly + veterinarianMonthly + workerMonthly + otherMonthlyCosts;
-      const healthCosts =
-        (vaccineDosePrice * vaccineDoses + dewormerDosePrice * dewormerDoses) *
-        breedingBase;
-      const purchaseCosts = purchaseUnitCost(system.purchaseKind) * quantity;
-      const productionCosts =
-        recurring * localMonths + healthCosts + fixedCosts + purchaseCosts;
-
-      const revenue = system.liveSale
-        ? males * localMaleWeight * livePriceMale +
-          females * localFemaleWeight * livePriceFemale
-        : males * ((localMaleWeight * (maleYield / 100)) / 15) * maleArroba +
-          females *
-            ((localFemaleWeight * (femaleYield / 100)) / 15) *
-            femaleArroba;
-
-      const freightTrips =
-        system.liveSale && saleChannel === "leilao"
-          ? Math.ceil(sold / system.freightCapacity)
-          : 0;
-      const commercialRate = system.liveSale
-        ? saleChannel === "leilao"
-          ? auctionCommission
-          : brokerCommission
-        : 0;
-      const commercialCosts =
-        revenue * ((commercialRate + invoiceTax) / 100) +
-        freightTrips * freightPerTruck;
-      const totalCosts = productionCosts + commercialCosts;
-      const profit = revenue - totalCosts;
-
-      return {
-        id: system.id,
-        label: system.label,
-        revenue,
-        totalCosts,
-        profit,
-        margin: revenue > 0 ? (profit / revenue) * 100 : 0,
-        monthlyProfit: profit / Math.max(1, localMonths),
-      };
-    };
-
-    const results = SYSTEMS.map(calculate);
-    const current = results.find((item) => item.id === systemId) ?? results[0];
-    const base =
-      selected.group === "Cria" ? quantity * (birthRate / 100) : quantity;
-    const sold = base * (1 - mortality / 100);
-    const saltMonthly =
-      ((saltDailyKg * base * 30) / Math.max(1, saltBagKg)) * saltBagPrice;
-    const recurring =
-      saltMonthly + veterinarianMonthly + workerMonthly + otherMonthlyCosts;
-    const healthCosts =
-      (vaccineDosePrice * vaccineDoses + dewormerDosePrice * dewormerDoses) *
-      base;
-    const purchaseCosts = purchaseUnitCost(selected.purchaseKind) * quantity;
-    const freightTrips =
-      selected.liveSale && saleChannel === "leilao"
-        ? Math.ceil(sold / selected.freightCapacity)
-        : 0;
-    const commercialRate = selected.liveSale
-      ? saleChannel === "leilao"
-        ? auctionCommission
-        : brokerCommission
-      : 0;
-    const commercialCosts =
-      current.revenue * ((commercialRate + invoiceTax) / 100) +
-      freightTrips * freightPerTruck;
-    const initialCosts = healthCosts + fixedCosts + purchaseCosts;
-    const projection = Array.from(
-      { length: Math.max(1, months) + 1 },
-      (_, month) => {
-        const costs =
-          initialCosts +
-          recurring * month +
-          (month === months ? commercialCosts : 0);
-        const gains = month === months ? current.revenue : 0;
-        return {
-          month: `Mês ${month}`,
-          gastos: Math.round(costs),
-          ganhos: Math.round(gains),
-          resultado: Math.round(gains - costs),
-        };
+const COST_GROUPS: { title: string; fields: FieldConfig[] }[] = [
+  {
+    title: "Sal e suplementação",
+    fields: [
+      {
+        key: "saltDailyKg",
+        label: "Consumo por cabeça/dia",
+        suffix: "kg",
+        step: 0.01,
       },
-    );
+      { key: "saltBagKg", label: "Peso da saca", suffix: "kg" },
+      { key: "saltBagPrice", label: "Preço da saca", suffix: "R$" },
+    ],
+  },
+  {
+    title: "Custos mensais da operação",
+    fields: [
+      {
+        key: "veterinarianMonthly",
+        label: "Veterinário",
+        suffix: "R$/mês",
+        step: 100,
+      },
+      { key: "workerMonthly", label: "Peão", suffix: "R$/mês", step: 100 },
+      {
+        key: "otherMonthlyCosts",
+        label: "Outros custos",
+        suffix: "R$/mês",
+        step: 100,
+      },
+    ],
+  },
+  {
+    title: "Sanidade, por animal no ciclo",
+    fields: [
+      { key: "vaccineDosePrice", label: "Vacina", suffix: "R$/dose" },
+      { key: "vaccineDoses", label: "Vacina", suffix: "doses" },
+      { key: "dewormerDosePrice", label: "Vermífugo", suffix: "R$/dose" },
+      { key: "dewormerDoses", label: "Vermífugo", suffix: "doses" },
+    ],
+  },
+  {
+    title: "Investimento único",
+    fields: [
+      {
+        key: "fixedCosts",
+        label: "Estruturas e manutenção",
+        suffix: "R$ total",
+        step: 100,
+      },
+    ],
+  },
+];
 
+export default function SistemasProdutivosCalculatorV3({
+  quotes,
+  initialData,
+}: Props) {
+  const [state, setState] = useState<CalculatorState>(() =>
+    initialData ? deserializeState(initialData) : createDefaultState(),
+  );
+  const update = (patch: Partial<CalculatorState>) =>
+    setState((previous) => ({ ...previous, ...patch }));
+  const selectSystem = (systemId: SystemId) => update({ systemId });
+  const updateSettings = (patch: Partial<SystemSettings>) =>
+    setState((previous) => ({
+      ...previous,
+      systems: {
+        ...previous.systems,
+        [previous.systemId]: {
+          ...previous.systems[previous.systemId],
+          ...patch,
+        },
+      },
+    }));
+
+  const selected = getSystem(state.systemId);
+  const settings = state.systems[selected.id];
+  const cityOptions = useMemo(() => getCityOptions(quotes), [quotes]);
+  const arroba = useMemo(() => resolveArroba(state, quotes), [state, quotes]);
+
+  const { results, current, projection, scenarios } = useMemo(() => {
+    const system = getSystem(state.systemId);
+    const currentResult = calculate(state, system, arroba);
     return {
-      results,
-      current,
-      projection,
-      saltMonthly,
-      purchaseCosts,
-      freightTrips,
-      sold,
-      males: sold * (malePercent / 100),
-      females: sold * (femalePercent / 100),
+      current: currentResult,
+      results: SYSTEMS.map((item) => calculate(state, item, arroba)),
+      projection: buildProjection(
+        currentResult,
+        state.systems[system.id].months,
+      ),
+      scenarios: PRICE_CHANGES.map((change) => ({
+        change,
+        result: calculate(state, system, arroba, 1 + change / 100),
+      })),
     };
-  }, [
-    systemId,
-    selected,
-    quantity,
-    femalePercent,
-    malePercent,
-    birthRate,
-    mortality,
-    months,
-    maleExitWeight,
-    femaleExitWeight,
-    livePriceMale,
-    livePriceFemale,
-    maleYield,
-    femaleYield,
-    maleArroba,
-    femaleArroba,
-    saltDailyKg,
-    saltBagKg,
-    saltBagPrice,
-    veterinarianMonthly,
-    workerMonthly,
-    vaccineDosePrice,
-    vaccineDoses,
-    dewormerDosePrice,
-    dewormerDoses,
-    otherMonthlyCosts,
-    fixedCosts,
-    purchaseUnitCost,
-    saleChannel,
-    auctionCommission,
-    brokerCommission,
-    invoiceTax,
-    freightPerTruck,
-  ]);
+  }, [state, arroba]);
 
-  const current = calculations.current;
-  const chartData = calculations.results.map((item) => ({
-    name: item.label.replace(" para venda", ""),
-    lucro: Math.round(item.profit),
-    mensal: Math.round(item.monthlyProfit),
-    margem: Number(item.margin.toFixed(1)),
-  }));
+  const isCria = selected.group === "Cria";
+  const isAuction = state.saleChannel === "leilao";
+  const purchaseKey =
+    PURCHASE_KEYS[getPurchaseKind(selected, state.leanCategory)];
+  const malePercent = 100 - state.femalePercent;
+
+  const field = ({ key, ...config }: FieldConfig) => (
+    <NumberField
+      key={key}
+      {...config}
+      value={state[key]}
+      onChange={(value) => update({ [key]: value })}
+    />
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-        <label className="flex flex-col gap-2">
-          <span className="text-sm font-semibold">Sistema produtivo</span>
-          <select
-            value={systemId}
-            onChange={(event) => selectSystem(event.target.value as SystemId)}
-            className="w-full rounded-xl border border-white/10 bg-[#151a13] px-3 py-3 text-sm outline-none"
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <SelectField
+              label="Sistema produtivo"
+              value={state.systemId}
+              onChange={(value) => selectSystem(value as SystemId)}
+            >
+              {SYSTEM_GROUPS.map((group) => (
+                <optgroup key={group} label={group}>
+                  {SYSTEMS.filter((system) => system.group === group).map(
+                    (system) => (
+                      <option key={system.id} value={system.id}>
+                        {system.label}
+                      </option>
+                    ),
+                  )}
+                </optgroup>
+              ))}
+            </SelectField>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setState({ ...createDefaultState(), systemId: state.systemId })
+            }
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 text-sm font-medium transition hover:bg-white/10"
           >
-            {SYSTEMS.map((system) => (
-              <option key={system.id} value={system.id}>
-                {system.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="mt-3 text-sm leading-relaxed text-white/45">
+            <RotateCcw className="size-4" />
+            Restaurar padrões
+          </button>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-white/70">
           {selected.description}
         </p>
       </section>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-            <h2 className="mb-4 text-lg font-semibold">
-              Animais, sexo e ciclo
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Field
-                label={
-                  selected.group === "Cria"
-                    ? "Matrizes expostas"
-                    : "Animais no lote"
-                }
-                value={quantity}
-                onChange={setQuantity}
+      {/* Mobile: result, form, charts. Desktop: form on the left, rest on the right. */}
+      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1">
+          <ResultSummary system={selected} result={current} />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          <Card title="Animais, sexo e ciclo">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField
+                label={isCria ? "Matrizes expostas" : "Animais no lote"}
+                value={state.quantity}
+                onChange={(quantity) => update({ quantity })}
                 suffix="cabeças"
+                integer
               />
-              {selected.group === "Cria" && (
-                <Field
-                  label="Taxa de natalidade"
-                  value={birthRate}
-                  onChange={setBirthRate}
-                  suffix="%"
-                  max={100}
-                />
-              )}
-              <Field
-                label="Mortalidade no ciclo"
-                value={mortality}
-                onChange={setMortality}
-                suffix="%"
-                max={100}
-                step={0.1}
-              />
-              <Field
+              {isCria &&
+                field({
+                  key: "birthRate",
+                  label: "Taxa de natalidade",
+                  suffix: "%",
+                  max: 100,
+                })}
+              {field({
+                key: "mortality",
+                label: "Mortalidade no ciclo",
+                suffix: "%",
+                max: 100,
+                step: 0.5,
+              })}
+              <NumberField
                 label="Duração total"
-                value={months}
-                onChange={setMonths}
+                value={settings.months}
+                onChange={(months) => updateSettings({ months })}
                 suffix="meses"
                 min={1}
+                max={MAX_MONTHS}
+                integer
               />
-              <Field
+              <NumberField
                 label="Peso de venda — machos"
-                value={maleExitWeight}
-                onChange={setMaleExitWeight}
+                value={settings.maleExitWeight}
+                onChange={(maleExitWeight) =>
+                  updateSettings({ maleExitWeight })
+                }
                 suffix="kg vivo"
+                step={5}
               />
-              <Field
+              <NumberField
                 label="Peso de venda — fêmeas"
-                value={femaleExitWeight}
-                onChange={setFemaleExitWeight}
+                value={settings.femaleExitWeight}
+                onChange={(femaleExitWeight) =>
+                  updateSettings({ femaleExitWeight })
+                }
                 suffix="kg vivo"
+                step={5}
               />
             </div>
             <label className="mt-5 flex flex-col gap-2">
-              <span className="text-xs font-medium text-white/55">
-                Distribuição do lote: {malePercent}% machos e {femalePercent}%
-                fêmeas
+              <span className="text-xs font-medium text-white/75">
+                Distribuição do lote: {malePercent}% machos e{" "}
+                {state.femalePercent}% fêmeas
               </span>
               <input
                 type="range"
                 min={0}
                 max={100}
                 step={1}
-                value={femalePercent}
+                value={state.femalePercent}
                 onChange={(event) =>
-                  setFemalePercent(Number(event.target.value))
+                  update({ femalePercent: Number(event.target.value) })
                 }
                 className="w-full accent-green-500"
               />
-              <div className="flex justify-between text-[11px] text-white/30">
-                <span>0% fêmeas</span>
-                <span>100% fêmeas</span>
-              </div>
+              <span className="flex justify-between text-xs text-white/60">
+                <span>Só machos</span>
+                <span>Só fêmeas</span>
+              </span>
             </label>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-4 grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-black/15 p-3">
-                <span className="text-xs text-white/35">Machos projetados</span>
-                <p className="font-semibold">
-                  {decimal.format(calculations.males)}
-                </p>
+                <dt className="text-xs text-white/60">Machos projetados</dt>
+                <dd className="font-semibold">
+                  {decimal.format(current.males)}
+                </dd>
               </div>
               <div className="rounded-xl bg-black/15 p-3">
-                <span className="text-xs text-white/35">Fêmeas projetadas</span>
-                <p className="font-semibold">
-                  {decimal.format(calculations.females)}
-                </p>
+                <dt className="text-xs text-white/60">Fêmeas projetadas</dt>
+                <dd className="font-semibold">
+                  {decimal.format(current.females)}
+                </dd>
               </div>
-            </div>
-          </section>
+            </dl>
+          </Card>
 
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-            <h2 className="mb-1 text-lg font-semibold">
-              Custos opcionais de aquisição
-            </h2>
-            <p className="mb-4 text-xs text-white/35">
-              Informe zero quando os animais já pertencem à propriedade.
-            </p>
+          <Card
+            title="Preços e comercialização"
+            description={
+              selected.liveSale
+                ? "Venda por quilo de peso vivo."
+                : "Venda por arroba de carcaça, com a cotação da cidade escolhida."
+            }
+          >
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Compra de matrizes"
-                value={purchaseMatrices}
-                onChange={setPurchaseMatrices}
-                suffix="R$/cabeça"
-              />
-              <Field
-                label="Compra de bezerros/bezerras"
-                value={purchaseCalves}
-                onChange={setPurchaseCalves}
-                suffix="R$/cabeça"
-              />
-              <Field
-                label="Compra de novilhos/novilhas"
-                value={purchaseYoung}
-                onChange={setPurchaseYoung}
-                suffix="R$/cabeça"
-              />
-              <Field
-                label="Compra de gado magro — vaca/novilho"
-                value={purchaseLeanAdult}
-                onChange={setPurchaseLeanAdult}
-                suffix="R$/cabeça"
-              />
-            </div>
-            <p className="mt-3 text-xs text-white/40">
-              Custo aplicado neste sistema:{" "}
-              {money.format(calculations.purchaseCosts)}.
-            </p>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-            <h2 className="mb-1 text-lg font-semibold">Custos base</h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Field
-                label="Consumo de sal por cabeça/dia"
-                value={saltDailyKg}
-                onChange={setSaltDailyKg}
-                suffix="kg"
-                step={0.01}
-              />
-              <Field
-                label="Peso da saca de sal"
-                value={saltBagKg}
-                onChange={setSaltBagKg}
-                suffix="kg"
-              />
-              <Field
-                label="Preço da saca de sal"
-                value={saltBagPrice}
-                onChange={setSaltBagPrice}
-                suffix="R$"
-              />
-              <Field
-                label="Veterinário mensal"
-                value={veterinarianMonthly}
-                onChange={setVeterinarianMonthly}
-                suffix="R$/mês"
-              />
-              <Field
-                label="Peão mensal"
-                value={workerMonthly}
-                onChange={setWorkerMonthly}
-                suffix="R$/mês"
-              />
-              <Field
-                label="Outros custos mensais"
-                value={otherMonthlyCosts}
-                onChange={setOtherMonthlyCosts}
-                suffix="R$/mês"
-              />
-              <Field
-                label="Vacina por dose"
-                value={vaccineDosePrice}
-                onChange={setVaccineDosePrice}
-                suffix="R$"
-              />
-              <Field
-                label="Doses de vacina"
-                value={vaccineDoses}
-                onChange={setVaccineDoses}
-                suffix="doses"
-              />
-              <Field
-                label="Vermífugo por dose"
-                value={dewormerDosePrice}
-                onChange={setDewormerDosePrice}
-                suffix="R$"
-              />
-              <Field
-                label="Doses de vermífugo"
-                value={dewormerDoses}
-                onChange={setDewormerDoses}
-                suffix="doses"
-              />
-              <Field
-                label="Estruturas e manutenção"
-                value={fixedCosts}
-                onChange={setFixedCosts}
-                suffix="R$ total"
-              />
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-            <h2 className="mb-4 text-lg font-semibold">
-              Preços e comercialização
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {selected.liveSale ? (
                 <>
-                  <Field
-                    label="Preço do kg vivo — macho"
-                    value={livePriceMale}
-                    onChange={setLivePriceMale}
-                    suffix="R$/kg"
-                    step={0.01}
-                  />
-                  <Field
-                    label="Preço do kg vivo — fêmea"
-                    value={livePriceFemale}
-                    onChange={setLivePriceFemale}
-                    suffix="R$/kg"
-                    step={0.01}
-                  />
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-white/55">
-                      Canal de venda
-                    </span>
-                    <select
-                      value={saleChannel}
-                      onChange={(event) =>
-                        setSaleChannel(event.target.value as SaleChannel)
-                      }
-                      className="rounded-xl border border-white/10 bg-[#151a13] px-3 py-2.5 text-sm"
-                    >
-                      <option value="leilao">Leilão</option>
-                      <option value="pecuarista">Outro pecuarista</option>
-                    </select>
-                  </label>
+                  {field({
+                    key: "livePriceMale",
+                    label: "Preço do kg vivo — macho",
+                    suffix: "R$/kg",
+                    step: 0.1,
+                  })}
+                  {field({
+                    key: "livePriceFemale",
+                    label: "Preço do kg vivo — fêmea",
+                    suffix: "R$/kg",
+                    step: 0.1,
+                  })}
+                  <SelectField
+                    label="Canal de venda"
+                    value={state.saleChannel}
+                    onChange={(value) =>
+                      update({
+                        saleChannel:
+                          value === "pecuarista" ? "pecuarista" : "leilao",
+                      })
+                    }
+                  >
+                    <option value="leilao">Leilão</option>
+                    <option value="pecuarista">Outro pecuarista</option>
+                  </SelectField>
                 </>
               ) : (
                 <>
-                  <label className="flex flex-col gap-1.5 sm:col-span-2">
-                    <span className="text-xs font-medium text-white/55">
-                      Cidade da cotação
-                    </span>
-                    <select
-                      value={effectiveCityKey}
-                      onChange={(event) => setCityKey(event.target.value)}
-                      className="rounded-xl border border-white/10 bg-[#151a13] px-3 py-2.5 text-sm"
-                    >
-                      {cityOptions.map((city) => (
-                        <option key={city.key} value={city.key}>
-                          {city.city}/{city.state}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Field
-                    label="Rendimento de carcaça — machos"
-                    value={maleYield}
-                    onChange={setMaleYield}
-                    suffix="%"
-                    step={0.5}
+                  {cityOptions.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <SelectField
+                        label="Cidade da cotação"
+                        value={arroba.cityKey}
+                        onChange={(cityKey) =>
+                          update({
+                            cityKey,
+                            manualMaleArroba: null,
+                            manualFemaleArroba: null,
+                          })
+                        }
+                      >
+                        {cityOptions.map((city) => (
+                          <option key={city.key} value={city.key}>
+                            {city.city}/{city.state}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                  )}
+                  <NumberField
+                    label="Arroba do boi"
+                    value={arroba.male}
+                    onChange={(manualMaleArroba) =>
+                      update({ manualMaleArroba })
+                    }
+                    suffix="R$/@"
+                    hint={
+                      <ArrobaHint
+                        isManual={state.manualMaleArroba !== null}
+                        automatic={
+                          arroba.hasMaleQuote
+                            ? "Cotação da cidade"
+                            : "Sem cotação: valor de referência"
+                        }
+                        onReset={() => update({ manualMaleArroba: null })}
+                      />
+                    }
                   />
-                  <Field
-                    label="Rendimento de carcaça — fêmeas"
-                    value={femaleYield}
-                    onChange={setFemaleYield}
-                    suffix="%"
-                    step={0.5}
+                  <NumberField
+                    label="Arroba da vaca"
+                    value={arroba.female}
+                    onChange={(manualFemaleArroba) =>
+                      update({ manualFemaleArroba })
+                    }
+                    suffix="R$/@"
+                    hint={
+                      <ArrobaHint
+                        isManual={state.manualFemaleArroba !== null}
+                        automatic={
+                          arroba.hasFemaleQuote
+                            ? "Cotação da cidade"
+                            : "Sem cotação: 90% da arroba do boi"
+                        }
+                        onReset={() => update({ manualFemaleArroba: null })}
+                      />
+                    }
                   />
-                  <div className="rounded-xl bg-black/15 p-3">
-                    <span className="text-xs text-white/35">Arroba do boi</span>
-                    <p className="font-semibold">
-                      {money.format(maleArroba)}/@
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-black/15 p-3">
-                    <span className="text-xs text-white/35">
-                      Arroba da vaca
-                    </span>
-                    <p className="font-semibold">
-                      {money.format(femaleArroba)}/@
-                    </p>
-                  </div>
+                  {field({
+                    key: "maleYield",
+                    label: "Rendimento de carcaça — machos",
+                    suffix: "%",
+                    step: 0.5,
+                    max: 100,
+                  })}
+                  {field({
+                    key: "femaleYield",
+                    label: "Rendimento de carcaça — fêmeas",
+                    suffix: "%",
+                    step: 0.5,
+                    max: 100,
+                  })}
                 </>
               )}
-              <Field
-                label="Nota fiscal"
-                value={invoiceTax}
-                onChange={setInvoiceTax}
-                suffix="% receita"
-                step={0.1}
-              />
-              {selected.liveSale && saleChannel === "leilao" && (
+              {field({
+                key: "invoiceTax",
+                label: "Nota fiscal",
+                suffix: "% da receita",
+                step: 0.1,
+                max: 100,
+              })}
+              {selected.liveSale && isAuction && (
                 <>
-                  <Field
+                  <NumberField
                     label="Frete por caminhão"
-                    value={freightPerTruck}
-                    onChange={setFreightPerTruck}
+                    value={state.freightPerTruck}
+                    onChange={(freightPerTruck) => update({ freightPerTruck })}
                     suffix="R$"
+                    step={50}
+                    hint={`${current.freightTrips} ${current.freightTrips === 1 ? "viagem" : "viagens"}, até ${selected.freightCapacity} cabeças por caminhão`}
                   />
-                  <Field
-                    label="Comissão do leilão"
-                    value={auctionCommission}
-                    onChange={setAuctionCommission}
-                    suffix="% receita"
-                    step={0.1}
-                  />
+                  {field({
+                    key: "auctionCommission",
+                    label: "Comissão do leilão",
+                    suffix: "% da receita",
+                    step: 0.1,
+                    max: 100,
+                  })}
                 </>
               )}
-              {selected.liveSale && saleChannel === "pecuarista" && (
-                <Field
-                  label="Comissão do corretor"
-                  value={brokerCommission}
-                  onChange={setBrokerCommission}
-                  suffix="% receita"
-                  step={0.1}
-                />
-              )}
+              {selected.liveSale &&
+                !isAuction &&
+                field({
+                  key: "brokerCommission",
+                  label: "Comissão do corretor",
+                  suffix: "% da receita",
+                  step: 0.1,
+                  max: 100,
+                })}
             </div>
-          </section>
+          </Card>
+
+          <Card
+            title="Custos opcionais de aquisição"
+            description="Deixe em zero quando os animais já pertencem à propriedade. Os demais valores entram na comparação entre modalidades."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <SelectField
+                  label="Animal comprado para a engorda"
+                  value={state.leanCategory}
+                  onChange={(value) =>
+                    update({
+                      leanCategory:
+                        value === "novilhos" ? "novilhos" : "magros",
+                    })
+                  }
+                >
+                  <option value="magros">Gado magro — vaca/novilho</option>
+                  <option value="novilhos">Novilhos/novilhas</option>
+                </SelectField>
+              </div>
+              {PURCHASE_FIELDS.map((config) => (
+                <NumberField
+                  key={config.key}
+                  label={config.label}
+                  suffix={config.suffix}
+                  step={config.step}
+                  value={state[config.key]}
+                  onChange={(value) => update({ [config.key]: value })}
+                  hint={
+                    config.key === purchaseKey ? (
+                      <span className="text-green-300">
+                        Usado neste sistema
+                      </span>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </div>
+            <p className="mt-4 text-sm text-white/70">
+              Custo aplicado neste sistema:{" "}
+              <strong className="text-white">
+                {money.format(current.purchaseCosts)}
+              </strong>
+            </p>
+          </Card>
+
+          <Card title="Custos base">
+            <div className="flex flex-col gap-6">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-black/15 p-3">
+                <input
+                  type="checkbox"
+                  checked={state.includeMatrixCosts}
+                  onChange={(event) =>
+                    update({ includeMatrixCosts: event.target.checked })
+                  }
+                  className="mt-0.5 size-5 shrink-0 accent-green-500"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">
+                    Incluir sal e sanidade das matrizes
+                  </span>
+                  <span className="mt-1 block text-xs leading-relaxed text-white/60">
+                    Vale para os sistemas de cria. Soma o sal das matrizes por
+                    até {MATRIX_MONTHS} meses (gestação e desmama) e uma rodada
+                    de vacinas e vermífugos por matriz.
+                  </span>
+                </span>
+              </label>
+              {COST_GROUPS.map((group) => (
+                <fieldset key={group.title} className="min-w-0">
+                  <legend className="mb-3 text-sm font-semibold text-white/85">
+                    {group.title}
+                  </legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {group.fields.map(field)}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <section
-            className={`rounded-2xl border p-5 ${current.profit >= 0 ? "border-green-500/25 bg-green-500/8" : "border-red-500/25 bg-red-500/8"}`}
-          >
-            <p className="text-xs uppercase tracking-wider text-white/40">
-              Resultado do sistema selecionado
-            </p>
-            <h2 className="mt-1 text-lg font-semibold">{current.label}</h2>
-            <p
-              className={`mt-3 text-4xl font-extrabold ${current.profit >= 0 ? "text-green-400" : "text-red-400"}`}
-            >
-              {money.format(current.profit)}
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <span className="text-white/35">Receita</span>
-                <p>{money.format(current.revenue)}</p>
-              </div>
-              <div>
-                <span className="text-white/35">Custos</span>
-                <p>{money.format(current.totalCosts)}</p>
-              </div>
-              <div>
-                <span className="text-white/35">Margem</span>
-                <p>{decimal.format(current.margin)}%</p>
-              </div>
-              <div>
-                <span className="text-white/35">Lucro mensal médio</span>
-                <p>{money.format(current.monthlyProfit)}</p>
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6">
-            <h2 className="text-lg font-semibold">
-              Gastos, ganhos e projeção do ciclo
-            </h2>
-            <div className="mt-4 h-80 min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={calculations.projection}
-                  margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgba(255,255,255,.08)"
-                  />
-                  <XAxis
-                    dataKey="month"
-                    interval="preserveStartEnd"
-                    tick={{ fill: "rgba(255,255,255,.45)", fontSize: 10 }}
-                  />
-                  <YAxis
-                    tickFormatter={(value) =>
-                      `R$ ${Math.round(Number(value) / 1000)}k`
-                    }
-                    width={58}
-                    tick={{ fill: "rgba(255,255,255,.45)", fontSize: 10 }}
-                  />
-                  <Tooltip
-                    formatter={(value) => money.format(Number(value))}
-                    contentStyle={{
-                      background: "#151a13",
-                      border: "1px solid rgba(255,255,255,.12)",
-                      borderRadius: 12,
-                    }}
-                  />
-                  <Legend />
-                  <ReferenceLine y={0} stroke="rgba(255,255,255,.25)" />
-                  <Line
-                    type="monotone"
-                    dataKey="gastos"
-                    name="Gastos acumulados"
-                    stroke="#f87171"
-                    strokeWidth={2.5}
-                    dot={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="ganhos"
-                    name="Ganhos acumulados"
-                    stroke="#4ade80"
-                    strokeWidth={2.5}
-                    dot={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="resultado"
-                    name="Resultado projetado"
-                    stroke="#facc15"
-                    strokeWidth={2.5}
-                    strokeDasharray="5 5"
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          {[
-            {
-              title: "Lucro total por modalidade",
-              key: "lucro",
-              color: "#4ade80",
-              suffix: "R$",
-            },
-            {
-              title: "Rentabilidade mensal por modalidade",
-              key: "mensal",
-              color: "#facc15",
-              suffix: "R$",
-            },
-            {
-              title: "Margem percentual por modalidade",
-              key: "margem",
-              color: "#60a5fa",
-              suffix: "%",
-            },
-          ].map((chart) => (
-            <section
-              key={chart.key}
-              className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-6"
-            >
-              <h2 className="text-lg font-semibold">{chart.title}</h2>
-              <div className="mt-4 h-80 min-w-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={chartData}
-                    margin={{ top: 10, right: 8, left: 0, bottom: 70 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="rgba(255,255,255,.08)"
-                    />
-                    <XAxis
-                      dataKey="name"
-                      angle={-28}
-                      textAnchor="end"
-                      interval={0}
-                      height={90}
-                      tick={{ fill: "rgba(255,255,255,.45)", fontSize: 10 }}
-                    />
-                    <YAxis
-                      tickFormatter={(value) =>
-                        chart.suffix === "%"
-                          ? `${value}%`
-                          : `R$ ${Math.round(Number(value) / 1000)}k`
-                      }
-                      width={58}
-                      tick={{ fill: "rgba(255,255,255,.45)", fontSize: 10 }}
-                    />
-                    <Tooltip
-                      formatter={(value) =>
-                        chart.suffix === "%"
-                          ? `${Number(value).toFixed(1)}%`
-                          : money.format(Number(value))
-                      }
-                      contentStyle={{
-                        background: "#151a13",
-                        border: "1px solid rgba(255,255,255,.12)",
-                        borderRadius: 12,
-                      }}
-                    />
-                    <Legend />
-                    <Bar
-                      dataKey={chart.key}
-                      name={chart.title}
-                      fill={chart.color}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-          ))}
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-2">
+          <PriceScenarios
+            scenarios={scenarios}
+            unit={selected.liveSale ? "R$/kg" : "R$/@"}
+          />
+          <CostBreakdown result={current} />
+          <ProjectionChart data={projection} />
+          <SystemComparison
+            results={results}
+            selectedId={state.systemId}
+            onSelect={selectSystem}
+          />
         </div>
       </div>
+
+      <ShareCalculatorControls data={serializeState(state, arroba)} />
+
+      <p className="text-center text-xs leading-relaxed text-white/60">
+        Simulação estimativa. Pesos, rendimento, mortalidade e preços variam
+        conforme manejo, genética, região e modalidade de venda.
+      </p>
+
+      <div className="sticky bottom-2 z-20 flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#1c2219] px-4 py-3 shadow-lg xl:hidden">
+        <span className="text-xs text-white/70">
+          {current.profit >= 0 ? "Lucro" : "Prejuízo"} · margem{" "}
+          {decimal.format(current.margin)}%
+        </span>
+        <span
+          className={`text-lg font-bold tabular-nums ${current.profit >= 0 ? "text-green-300" : "text-red-300"}`}
+        >
+          {money.format(current.profit)}
+        </span>
+      </div>
     </div>
+  );
+}
+
+function ArrobaHint({
+  isManual,
+  automatic,
+  onReset,
+}: {
+  isManual: boolean;
+  automatic: string;
+  onReset: () => void;
+}) {
+  if (!isManual) return automatic;
+  return (
+    <>
+      Valor fixado.{" "}
+      <button
+        type="button"
+        onClick={onReset}
+        className="text-green-300 underline underline-offset-2"
+      >
+        Usar cotação atual
+      </button>
+    </>
   );
 }
