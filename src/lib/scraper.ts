@@ -19,6 +19,7 @@ import {
 } from "@/db/schema";
 import { isGovBrUrl, parseGovBrNews } from "@/lib/govbr-news";
 import { AUCTION_SCRAPERS } from "@/lib/auction-scrapers";
+import { enqueueTips } from "@/lib/tips-queue";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1074,6 +1075,13 @@ export async function runFullScrape(options?: {
         error: message,
       });
     }
+  }
+
+  // Só enfileira: o worker do servidor chama a Groq no ritmo da cota gratuita
+  try {
+    await enqueueTips(db);
+  } catch (err) {
+    console.error("[dicas] Erro ao enfileirar:", err);
   }
 
   return results;

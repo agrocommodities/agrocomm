@@ -6,6 +6,7 @@ import {
   Crown,
   Mail,
   BarChart3,
+  BrainCircuit,
   ShoppingBag,
   Check,
   Sparkles,
@@ -151,6 +152,12 @@ export default function PlanSelector({
                   <CalendarRange className="w-4 h-4 text-green-400 shrink-0" />
                   <span className="text-white/70">
                     Comparação de preços por período
+                  </span>
+                </li>
+                <li className="flex items-center gap-2 text-sm">
+                  <BrainCircuit className="w-4 h-4 text-green-400 shrink-0" />
+                  <span className="text-white/70">
+                    Dicas e calendário de mercado com IA
                   </span>
                 </li>
                 <li className="flex items-center gap-2 text-sm">

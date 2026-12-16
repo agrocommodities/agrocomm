@@ -18,6 +18,7 @@ pnpm format       # Auto-format code with Biome
 pnpm push         # Apply schema changes to database (use this, NOT migrate)
 pnpm seed         # Seed database with initial data
 pnpm scrape       # Run scraper manually
+pnpm tips         # Generate AI tips now (respects the Groq free-tier queue)
 pnpm reset        # Full reset: delete DB → push → seed → scrape
 ```
 
@@ -75,6 +76,11 @@ Organized with feature subfolders: `admin/` and `auth/`. Root-level components a
 - News articles store full HTML content; tags are auto-extracted with fallback generation from title keywords
 - Deduplication via `sourceUrl` UNIQUE constraint on `news_articles`
 
+### AI Tips (`/dicas`)
+- Buy/hold/sell calendar per commodity, for any active subscription. Docs: `docs/dicas-ia.md`
+- **Never call Groq from a page, action or API route.** The page only reads `ai_tips`; every call goes through the global DB-backed queue in `src/lib/tips-queue.ts`, which keeps usage under the Groq free tier
+- The scraper only enqueues; the worker started in `src/server.ts` consumes the queue
+
 ### Email
 Nodemailer with Pug templates in `src/emails/`. Requires `MAIL_ADDR`, `MAIL_USER`, `MAIL_PASS` env vars.
 
@@ -97,6 +103,7 @@ Key variables needed for development (see `.env`):
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used only during seeding |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | 64-char hex for server action encryption |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Cloudflare CAPTCHA |
+| `GROQ_TOKEN` | Groq API key for AI tips (optional; without it no tips are generated) |
 | `MAIL_USER` / `MAIL_PASS` / `MAIL_ADDR` | SMTP email sending (optional in dev) |
 
 ## Deployment

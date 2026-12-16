@@ -1038,3 +1038,66 @@ export const jobListingsRelations = relations(jobListings, ({ one }) => ({
   }),
   city: one(cities, { fields: [jobListings.cityId], references: [cities.id] }),
 }));
+
+// ── Dicas com IA ─────────────────────────────────────────────────────────────
+
+/**
+ * Recomendações geradas por IA: uma por commodity por dia. A página /dicas só
+ * lê esta tabela; quem chama a Groq é exclusivamente a fila (src/lib/tips-queue.ts).
+ */
+export const aiTips = sqliteTable(
+  "ai_tips",
+  {
+    id: int().primaryKey({ autoIncrement: true }),
+    commodityId: text("commodity_id").notNull(), // ex: "fisico:soja", "chicago:cafe"
+    tipDate: text("tip_date").notNull(), // "YYYY-MM-DD", dia da recomendação
+    lastQuoteDate: text("last_quote_date").notNull(), // última cotação analisada
+    action: text().notNull(), // "comprar" | "manter" | "vender"
+    confidence: text().notNull(), // "baixa" | "media" | "alta"
+    summary: text().notNull(),
+    rationale: text().notNull(),
+    risks: text().notNull(), // JSON: string[]
+    windows: text().notNull(), // JSON: TipWindow[]
+    price: real().notNull(),
+    change7d: real("change_7d"),
+    change30d: real("change_30d"),
+    observations: int().notNull(), // dias com cotação analisados
+    model: text().notNull(),
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    uniqueIndex("ai_tips_commodity_date_idx").on(
+      table.commodityId,
+      table.tipDate,
+    ),
+  ],
+);
+
+/** Fila de geração: um job por commodity. Instantes em epoch ms. */
+export const aiTipJobs = sqliteTable("ai_tip_jobs", {
+  commodityId: text("commodity_id").primaryKey(),
+  status: text().notNull().default("queued"), // "queued" | "done" | "failed"
+  priority: int().notNull().default(1), // menor = primeiro
+  attempts: int().notNull().default(0),
+  runAfter: int("run_after").notNull(), // adiado até este instante
+  lastError: text("last_error"),
+  updatedAt: int("updated_at").notNull(),
+});
+
+/** Livro-caixa das chamadas à Groq, para nunca passar do plano gratuito */
+export const groqRequests = sqliteTable("groq_requests", {
+  id: int().primaryKey({ autoIncrement: true }),
+  at: int().notNull(), // epoch ms: início e, ao terminar, fim da chamada
+  tokens: int().notNull(), // estimativa máxima; ao terminar, consumo real
+});
+
+/** Estado global da fila (linha única, id = 1) */
+export const groqQueueState = sqliteTable("groq_queue_state", {
+  id: int().primaryKey(),
+  leaseOwner: text("lease_owner"),
+  leaseUntil: int("lease_until").notNull().default(0),
+  pausedUntil: int("paused_until").notNull().default(0),
+  pauseReason: text("pause_reason"),
+  slowLevel: int("slow_level").notNull().default(0), // cada nível dobra o intervalo
+});

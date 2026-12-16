@@ -53,6 +53,11 @@ Plataforma de cotações de commodities agropecuárias (grãos e pecuária) para
 - **Scraping automático** — coleta notícias 2x/dia (configurável via systemd)
 - **Deduplicação** — constraint única no `sourceUrl` previne duplicatas
 
+### 🧠 Dicas com IA (assinantes)
+- `/dicas` — calendário de 30 dias com sugestões de comprar, manter ou vender cada commodity
+- Geradas pela Groq a partir dos preços coletados, por uma fila global que respeita o plano gratuito
+- Detalhes, limites e operação em [docs/dicas-ia.md](docs/dicas-ia.md)
+
 ### ❓ Páginas Institucionais (Rotas Paralelas)
 Implementadas usando o conceito de **Parallel Routes** do Next.js:
 - **Ajuda** (`/ajuda`) — explica commodities, precificação (bushel, arroba), investimentos
@@ -96,6 +101,7 @@ Usa o **Payment Brick** do Mercado Pago (SDK JS `@mercadopago/sdk-react`). O bri
 - **Boletins por e-mail** — cotações selecionadas + notícias do agro (2x/dia, dias úteis)
 - **Histórico de preços** — datepicker nas páginas de cotação para consultar preços anteriores
 - **Limite de classificados** — controle por plano (Bronze: 3, Prata: 10, Ouro: ilimitado)
+- **Dicas com IA** — calendário de comprar, manter ou vender em `/dicas` (todos os planos)
 - **Notificação de cotações** — ícone de sino nas tabelas de cotação para acompanhar produtos
 
 #### Admin
@@ -296,6 +302,8 @@ agrocomm/
 | `subscription_alert_settings` | Configuração de alertas de pagamento (admin)         |
 | `subscription_alerts` | Log de alertas enviados por assinatura                     |
 | `user_quote_subscriptions` | Cotações acompanhadas pelo usuário (boletins)         |
+| `ai_tips`           | Recomendações da IA, uma por commodity por dia               |
+| `ai_tip_jobs`, `groq_requests`, `groq_queue_state` | Fila global e controle de cota da Groq |
 
 ---
 
@@ -564,6 +572,7 @@ Hoje o envio principal é de saída (outbound). Ainda assim, configurar webhook 
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID`| Google Analytics Measurement ID    | `G-XXXXXXXXXX`           |
 | `MERCADOPAGO_ACCESS_TOKEN`     | Access Token do Mercado Pago       | `APP_USR-...`            |
 | `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Public Key do MP (exposta no client) | `APP_USR-...`      |
+| `GROQ_TOKEN`                    | Chave da API da Groq (dicas com IA) | `gsk_...`               |
 | `WHATSAPP_PHONE_NUMBER_ID`      | ID do número no WhatsApp Cloud API | `123456789012345`        |
 | `WHATSAPP_TOKEN`                | Token da API oficial da Meta       | `EAA...`                 |
 | `WHATSAPP_OTP_TEMPLATE_NAME`    | Nome do template OTP aprovado      | `agrocomm_otp_code`      |

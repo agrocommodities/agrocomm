@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import next from "next";
 import { Server as SocketIOServer } from "socket.io";
+import { db } from "./db";
+import { startTipsWorker } from "./lib/tips-queue";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = dev ? 3000 : 4000;
@@ -203,6 +205,9 @@ app.prepare().then(() => {
   globalThis.__agrocomm_exchange_rate = () => latestExchangeRate;
 
   httpServer.listen(port);
+
+  // Único consumidor da fila da Groq no dia a dia; as páginas só leem o banco
+  startTipsWorker(db);
 
   console.log(
     `> Server listening at http://localhost:${port} as ${

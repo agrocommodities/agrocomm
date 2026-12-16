@@ -18,6 +18,7 @@ import {
 } from "./schema";
 import { isGovBrUrl, parseGovBrNews } from "../lib/govbr-news";
 import { AUCTION_SCRAPERS } from "../lib/auction-scrapers";
+import { enqueueTips } from "../lib/tips-queue";
 
 const db = drizzle(process.env.DB_FILE_NAME!);
 
@@ -1707,6 +1708,16 @@ async function main() {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[chicago] Erro: ${message}`);
     failedSources.push("chicago");
+  }
+
+  // Só enfileira: quem chama a Groq é o worker do servidor, no ritmo da cota
+  try {
+    await enqueueTips(db);
+    console.log("[dicas] Recomendações enfileiradas.");
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[dicas] Erro: ${message}`);
+    failedSources.push("dicas");
   }
 
   if (failedSources.length > 0) {

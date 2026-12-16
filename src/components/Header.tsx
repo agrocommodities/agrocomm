@@ -39,7 +39,7 @@ export default async function Header() {
         </Link>
 
         {/* Desktop: nav links inline */}
-        <nav className="hidden md:flex items-center gap-6 flex-1">
+        <nav className="hidden xl:flex items-center gap-6 flex-1">
           {navLinks.map(({ icon: _, ...l }) =>
             l.children ? (
               <NavDropdown key={l.href} link={l} />
@@ -77,7 +77,7 @@ export default async function Header() {
       </div>
 
       {/* Mobile: horizontal scrollable nav (hidden scrollbar) */}
-      <nav className="md:hidden overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <nav className="xl:hidden overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex justify-between gap-4 px-4 pb-3 min-w-full w-max">
           {navLinks.map(({ icon: _, ...l }) =>
             l.children ? (

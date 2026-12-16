@@ -22,7 +22,7 @@ export default function TermosPage() {
           Termos de Uso
         </h1>
         <p className="text-white/50 mt-2 text-sm">
-          Última atualização: 20 de março de 2026
+          Última atualização: 15 de dezembro de 2026
         </p>
       </div>
 
@@ -58,6 +58,10 @@ export default function TermosPage() {
               implementos, gado e propriedades
             </li>
             <li>Gráficos históricos e comparativos de preços</li>
+            <li>
+              Dicas e calendário de mercado gerados por inteligência artificial,
+              para assinantes
+            </li>
           </ul>
         </div>
 
@@ -136,6 +140,15 @@ export default function TermosPage() {
             venda de commodities.
           </p>
           <p>
+            A seção Dicas, exclusiva para assinantes, publica sugestões de
+            compra, venda ou espera geradas automaticamente por inteligência
+            artificial a partir do histórico de preços coletado. Elas podem
+            conter erros, não são revisadas por um analista, não consideram a
+            situação particular de cada usuário e não garantem resultado. A
+            decisão de negociar, e as perdas que dela resultarem, são de
+            responsabilidade exclusiva do usuário.
+          </p>
+          <p>
             Embora nos esforcemos para manter os dados atualizados e precisos, a
             AgroComm não garante a exatidão, integridade ou pontualidade das
             informações. O uso das informações é de responsabilidade exclusiva
@@ -145,7 +158,7 @@ export default function TermosPage() {
           <ul className="list-disc pl-5 space-y-1">
             <li>
               Decisões financeiras ou comerciais tomadas com base nas
-              informações da plataforma
+              informações da plataforma, inclusive nas dicas geradas por IA
             </li>
             <li>
               Prejuízos decorrentes de indisponibilidade temporária do serviço

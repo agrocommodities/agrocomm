@@ -11,7 +11,7 @@ export default function TermosModal() {
             Termos de Uso
           </h2>
           <p className="text-white/50 mt-1 text-sm">
-            Última atualização: 20 de março de 2026
+            Última atualização: 15 de dezembro de 2026
           </p>
         </div>
 
@@ -61,7 +61,9 @@ export default function TermosModal() {
             As cotações e informações são de caráter informativo e não
             constituem recomendação de investimento. A AgroComm não garante a
             exatidão das informações e não se responsabiliza por decisões
-            financeiras ou transações entre usuários.
+            financeiras ou transações entre usuários. As dicas são geradas por
+            inteligência artificial, podem conter erros e não garantem
+            resultado.
           </p>
         </section>
 
