@@ -1,0 +1,16 @@
+[Unit]
+Description=AgroComm - Limpeza dos backups antigos do banco
+After=agrocomm-backup.service
+
+[Service]
+Type=oneshot
+User=nginx
+# Quantidade de backups mantidos (os mais recentes)
+Environment=KEEP=1
+ExecStart=/usr/local/bin/agrocomm-prune-backups --local
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=agrocomm-backup-prune

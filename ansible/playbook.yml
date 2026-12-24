@@ -214,6 +214,40 @@
         state: started
         daemon_reload: true
 
+    # ── Systemd: limpeza dos backups antigos ─────────────────────────────
+    - name: Instalar script de limpeza de backups
+      ansible.builtin.copy:
+        src: ../scripts/prune-backups.sh
+        dest: /usr/local/bin/agrocomm-prune-backups
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copiar agrocomm-backup-prune.service
+      ansible.builtin.copy:
+        src: files/systemd/agrocomm-backup-prune.service
+        dest: /etc/systemd/system/agrocomm-backup-prune.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Recarregar systemd
+
+    - name: Copiar agrocomm-backup-prune.timer
+      ansible.builtin.copy:
+        src: files/systemd/agrocomm-backup-prune.timer
+        dest: /etc/systemd/system/agrocomm-backup-prune.timer
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Recarregar systemd
+
+    - name: Habilitar timer de limpeza de backups
+      ansible.builtin.systemd:
+        name: agrocomm-backup-prune.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
   handlers:
     - name: Reiniciar nginx
       ansible.builtin.systemd:

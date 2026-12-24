@@ -182,7 +182,11 @@ agrocomm/
 │           ├── agrocomm-bulletins.service
 │           ├── agrocomm-bulletins.timer
 │           ├── agrocomm-whatsapp.service
-│           └── agrocomm-whatsapp.timer
+│           ├── agrocomm-whatsapp.timer
+│           ├── agrocomm-backup.service
+│           ├── agrocomm-backup.timer
+│           ├── agrocomm-backup-prune.service
+│           └── agrocomm-backup-prune.timer
 ├── drizzle/                   # Migrações geradas pelo drizzle-kit
 ├── scripts/
 │   ├── ansible.sh
@@ -494,6 +498,13 @@ Os boletins e alertas de assinatura rodam via `agrocomm-bulletins.timer` + `agro
 ```bash
 systemctl status agrocomm-bulletins.timer
 journalctl -u agrocomm-bulletins.service -n 50
+```
+
+O `agrocomm-backup.timer` copia o banco para `/var/backups/agrocomm` às 03:00, e o `agrocomm-backup-prune.timer` apaga os backups antigos às 03:30, mantendo só o mais recente (`KEEP` em `agrocomm-backup-prune.service`). Se o backup mais recente estiver corrompido, nada é apagado. Para rodar a limpeza da sua máquina:
+
+```bash
+./scripts/prune-backups.sh --dry-run   # só mostra o que seria apagado
+./scripts/prune-backups.sh
 ```
 
 ---

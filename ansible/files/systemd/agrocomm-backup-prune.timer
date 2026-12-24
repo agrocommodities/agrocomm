@@ -1,0 +1,10 @@
+[Unit]
+Description=AgroComm Backup Prune Timer - Diário às 03:30
+
+[Timer]
+# Meia hora depois do agrocomm-backup.timer (03:00)
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
